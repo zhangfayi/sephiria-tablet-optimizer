@@ -10,6 +10,7 @@ from tablet_catalog import Tablet, get_tablet
 
 
 GRID_SIZE = 6
+DEFAULT_MAX_CELL_SCORE = 7
 SPECIAL_KEYS = {"ROW", "COL", "SLASH", "BACK_SLASH", "TOP", "BOTTOM", "LEFT", "RIGHT"}
 
 
@@ -25,6 +26,9 @@ class Placement:
 class Solution:
     score: int
     positive_score: int
+    raw_score: int
+    covered_bonus: int
+    max_cell_score: int
     unlock_count: int
     placements: List[Placement]
     cell_scores: List[List[int]]
@@ -139,7 +143,7 @@ def line_cells(kind: str, row: int, col: int) -> Iterable[Tuple[int, int]]:
                 yield r, c
 
 
-def evaluate(placements: Sequence[Placement]) -> Solution:
+def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE) -> Solution:
     occupied = {(p.row, p.col) for p in placements}
     scores = [[0 for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)]
     unlock_count = 0
@@ -165,20 +169,52 @@ def evaluate(placements: Sequence[Placement]) -> Solution:
 
     total_score = 0
     positive_score = 0
+    raw_score = 0
+    covered_bonus = 0
+    max_cell_score = 0
     for r in range(GRID_SIZE):
         for c in range(GRID_SIZE):
+            capped_score = min(scores[r][c], max_cell_score_limit)
+            raw_score += capped_score
             if (r, c) in occupied:
+                if capped_score > 0:
+                    covered_bonus += capped_score
                 continue
-            total_score += scores[r][c]
-            if scores[r][c] > 0:
-                positive_score += scores[r][c]
+            total_score += capped_score
+            if capped_score > 0:
+                positive_score += capped_score
+            if capped_score > max_cell_score:
+                max_cell_score = capped_score
 
     return Solution(
         score=total_score,
         positive_score=positive_score,
+        raw_score=raw_score,
+        covered_bonus=covered_bonus,
+        max_cell_score=max_cell_score,
         unlock_count=unlock_count,
         placements=list(placements),
         cell_scores=scores,
+    )
+
+
+def better_solution(candidate: Solution, current: Optional[Solution]) -> bool:
+    if current is None:
+        return True
+    return (
+        candidate.score,
+        candidate.max_cell_score,
+        -candidate.covered_bonus,
+        candidate.raw_score,
+        candidate.positive_score,
+        candidate.unlock_count,
+    ) > (
+        current.score,
+        current.max_cell_score,
+        -current.covered_bonus,
+        current.raw_score,
+        current.positive_score,
+        current.unlock_count,
     )
 
 
@@ -233,7 +269,11 @@ def sort_tablets(tablets: Sequence[Tablet], rng: random.Random) -> List[Tablet]:
     return [tablet for _, _, tablet in decorated]
 
 
-def greedy_initial_solution(tablets: Sequence[Tablet], rng: random.Random) -> Solution:
+def greedy_initial_solution(
+    tablets: Sequence[Tablet],
+    rng: random.Random,
+    max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+) -> Solution:
     placements: List[Placement] = []
     occupied = set()
 
@@ -254,8 +294,8 @@ def greedy_initial_solution(tablets: Sequence[Tablet], rng: random.Random) -> So
                     continue
                 for rotation in candidate_rotations(tablet):
                     candidate = Placement(tablet, row, col, rotation)
-                    solution = evaluate([*placements, candidate])
-                    if best_solution is None or solution.score > best_solution.score:
+                    solution = evaluate([*placements, candidate], max_cell_score_limit=max_cell_score_limit)
+                    if better_solution(solution, best_solution):
                         best_solution = solution
                         best_candidate = candidate
 
@@ -265,10 +305,15 @@ def greedy_initial_solution(tablets: Sequence[Tablet], rng: random.Random) -> So
         placements.append(best_candidate)
         occupied.add((best_candidate.row, best_candidate.col))
 
-    return evaluate(placements)
+    return evaluate(placements, max_cell_score_limit=max_cell_score_limit)
 
 
-def improve_solution(initial: Solution, rng: random.Random, time_limit: float) -> Solution:
+def improve_solution(
+    initial: Solution,
+    rng: random.Random,
+    time_limit: float,
+    max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+) -> Solution:
     best = initial
     current = initial
     deadline = time.time() + time_limit
@@ -290,15 +335,15 @@ def improve_solution(initial: Solution, rng: random.Random, time_limit: float) -
                         continue
                     for rotation in candidate_rotations(placement.tablet):
                         candidate_placement = Placement(placement.tablet, row, col, rotation)
-                        candidate_solution = evaluate([*others, candidate_placement])
-                        if candidate_solution.score > local_best.score:
+                        candidate_solution = evaluate([*others, candidate_placement], max_cell_score_limit=max_cell_score_limit)
+                        if better_solution(candidate_solution, local_best):
                             local_best = candidate_solution
                             local_best_placement = candidate_placement
 
-            if local_best.score > current.score:
+            if better_solution(local_best, current):
                 new_placements = others + [local_best_placement]
-                current = evaluate(new_placements)
-                if current.score > best.score:
+                current = evaluate(new_placements, max_cell_score_limit=max_cell_score_limit)
+                if better_solution(current, best):
                     best = current
                 improved = True
                 break
@@ -308,7 +353,7 @@ def improve_solution(initial: Solution, rng: random.Random, time_limit: float) -
 
         shuffled = current.placements[:]
         rng.shuffle(shuffled)
-        current = evaluate(shuffled)
+        current = evaluate(shuffled, max_cell_score_limit=max_cell_score_limit)
         break
 
     return best
@@ -322,19 +367,31 @@ def upper_bound(placed: Sequence[Placement], remaining: Sequence[Tablet]) -> int
     return optimistic
 
 
-def exact_search(tablets: Sequence[Tablet]) -> Solution:
+def exact_search(
+    tablets: Sequence[Tablet],
+    max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+) -> Solution:
     ordered = sorted(
         tablets,
         key=lambda tablet: max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet)),
         reverse=True,
     )
-    best = Solution(score=-10**9, positive_score=0, unlock_count=0, placements=[], cell_scores=[[0] * GRID_SIZE for _ in range(GRID_SIZE)])
+    best = Solution(
+        score=-10**9,
+        positive_score=0,
+        raw_score=-10**9,
+        covered_bonus=10**9,
+        max_cell_score=-10**9,
+        unlock_count=0,
+        placements=[],
+        cell_scores=[[0] * GRID_SIZE for _ in range(GRID_SIZE)],
+    )
 
     def dfs(index: int, placements: List[Placement], occupied: set[Tuple[int, int]]) -> None:
         nonlocal best
         if index == len(ordered):
-            solution = evaluate(placements)
-            if solution.score > best.score:
+            solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit)
+            if better_solution(solution, best):
                 best = solution
             return
 
@@ -351,7 +408,7 @@ def exact_search(tablets: Sequence[Tablet]) -> Solution:
                     continue
                 for rotation in candidate_rotations(tablet):
                     placement = Placement(tablet, row, col, rotation)
-                    score = evaluate([*placements, placement]).score
+                    score = evaluate([*placements, placement], max_cell_score_limit=max_cell_score_limit).score
                     candidates.append((score, placement))
         candidates.sort(key=lambda item: item[0], reverse=True)
 
@@ -372,22 +429,28 @@ def solve_tablets(
     seed: int = 42,
     restarts: int = 24,
     local_search_seconds: float = 0.15,
+    max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
 ) -> Solution:
     tablets = expand_counts(tablet_counts)
     if not tablets:
-        return evaluate([])
+        return evaluate([], max_cell_score_limit=max_cell_score_limit)
     if len(tablets) > GRID_SIZE * GRID_SIZE:
         raise ValueError("石板总数不能超过 36")
 
     if len(tablets) <= 7:
-        return exact_search(tablets)
+        return exact_search(tablets, max_cell_score_limit=max_cell_score_limit)
 
     rng = random.Random(seed)
     best: Optional[Solution] = None
     for _ in range(restarts):
-        initial = greedy_initial_solution(tablets, rng)
-        candidate = improve_solution(initial, rng, local_search_seconds)
-        if best is None or candidate.score > best.score:
+        initial = greedy_initial_solution(tablets, rng, max_cell_score_limit=max_cell_score_limit)
+        candidate = improve_solution(
+            initial,
+            rng,
+            local_search_seconds,
+            max_cell_score_limit=max_cell_score_limit,
+        )
+        if better_solution(candidate, best):
             best = candidate
 
     if best is None:
@@ -430,6 +493,9 @@ def solution_to_dict(solution: Solution) -> Dict[str, object]:
     return {
         "score": solution.score,
         "positive_score": solution.positive_score,
+        "raw_score": solution.raw_score,
+        "covered_bonus": solution.covered_bonus,
+        "max_cell_score": solution.max_cell_score,
         "unlock_count": solution.unlock_count,
         "placements": [
             {
@@ -452,10 +518,17 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42, help="随机种子")
     parser.add_argument("--restarts", type=int, default=24, help="启发式重启次数")
     parser.add_argument("--seconds", type=float, default=0.15, help="每次局部搜索秒数")
+    parser.add_argument("--max-cell", type=int, default=DEFAULT_MAX_CELL_SCORE, help="单格增幅上限")
     args = parser.parse_args()
 
     counts = parse_counts(args.tablets)
-    solution = solve_tablets(counts, seed=args.seed, restarts=args.restarts, local_search_seconds=args.seconds)
+    solution = solve_tablets(
+        counts,
+        seed=args.seed,
+        restarts=args.restarts,
+        local_search_seconds=args.seconds,
+        max_cell_score_limit=args.max_cell,
+    )
 
     print(f"总分: {solution.score}")
     print(f"正向总分: {solution.positive_score}")

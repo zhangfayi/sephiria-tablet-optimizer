@@ -226,3 +226,113 @@
 备注：
 - 这次只完成文件落地，不自动运行服务
 - 前端直接使用当前项目的中文图片资源和中文石板目录
+
+### 2026-04-02 前端图片显示修复
+
+现象：
+- 网页界面能出来，但石板图片没有正确显示
+
+原因：
+- 图片文件名使用中文
+- 浏览器请求静态资源时会进行 URL 编码
+- `/Users/zfy/leetcode/sephiria/webapp.py` 在映射 `/images/...` 路径时没有先做 URL 解码，导致服务端找不到真实文件
+
+修复：
+- 在 `translate_path()` 中对请求路径增加 `unquote()` 解码
+
+备注：
+- 本次只修文件，不自动运行代码
+
+### 2026-04-02 前端缩放功能
+
+用户希望页面可以放大和缩小。
+
+本次调整：
+- 在棋盘头部加入“缩小 / 放大”按钮
+- 显示当前缩放百分比
+- 棋盘和右侧增幅网格共用同一个缩放倍率
+- 缩放范围目前限制在 `70%` 到 `180%`
+- 容器允许滚动，避免放大后内容被裁切
+
+涉及文件：
+- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `/Users/zfy/leetcode/sephiria/webui/app.js`
+
+备注：
+- 本次只改文件，不自动运行代码
+
+### 2026-04-02 同分时优先单格高分
+
+用户补充偏好：
+- 在总分一样的前提下，优先选择“单格子增幅更高”的方案
+
+本次调整：
+- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增 `max_cell_score`
+- 方案比较顺序更新为：
+  - 更高的 `score`
+  - 更高的 `max_cell_score`
+  - 更少的 `covered_bonus`
+  - 更高的 `raw_score`
+  - 更高的 `positive_score`
+- 前端状态栏同步增加“峰值”指标
+
+备注：
+- 本次只改文件，不自动运行代码
+
+### 2026-04-02 单格增幅上限
+
+用户补充规则：
+- 单个格子的最高增幅限制为 `7`
+
+本次调整：
+- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增 `MAX_CELL_SCORE = 7`
+- 评分时每个格子的最终可用分数按 `min(cell_score, 7)` 处理
+- `score`、`positive_score`、`raw_score`、`covered_bonus`、`max_cell_score` 都统一基于封顶后的格子分数计算
+
+备注：
+- 当前只是求解器规则更新
+- 本次只改文件，不自动运行代码
+
+### 2026-04-02 前端可填写单格上限
+
+用户要求：
+- 前端界面需要一个可填写的限制输入框
+- 因为不同情况下，单格上限不一定固定为 `7`
+
+本次调整：
+- 在前端顶部动作区新增“单格上限”数字输入框
+- 手动摆放评分时会把该值传给 `/api/evaluate`
+- 自动求解时会把该值传给 `/api/solve`
+- CLI 也新增 `--max-cell` 参数
+
+涉及文件：
+- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `/Users/zfy/leetcode/sephiria/webui/app.js`
+
+备注：
+- 本次只改文件，不自动运行代码
+
+### 2026-04-02 覆盖增幅纳入评价
+
+用户补充：
+- 石板较多时，石板占用已经有增幅的格子是不可避免的
+- 这种被覆盖掉的增幅也需要被明确考虑
+
+本次调整：
+- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增：
+  - `raw_score`：所有格子的原始总增幅
+  - `covered_bonus`：被石板占用而无法利用的正向增幅
+- 求解器比较方案时改为优先：
+  - 更高的 `score`
+  - 更少的 `covered_bonus`
+  - 更高的 `raw_score`
+- 前端状态栏同步展示：
+  - 原始增幅
+  - 覆盖增幅
+
+备注：
+- 本次只改文件，不自动运行代码

@@ -4,7 +4,7 @@ import json
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import unquote, urlparse
 
 from tablet_catalog import TABLETS
 from tablet_solver import evaluate, placements_from_payload, solution_to_dict, solve_tablets
@@ -32,7 +32,7 @@ def tablet_payload() -> list[dict[str, object]]:
 
 class AppHandler(SimpleHTTPRequestHandler):
     def translate_path(self, path: str) -> str:
-        parsed = urlparse(path).path
+        parsed = unquote(urlparse(path).path)
         if parsed.startswith("/images/"):
             return str(IMAGE_DIR / parsed.removeprefix("/images/"))
         if parsed == "/":
@@ -64,13 +64,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                 seed=int(data.get("seed", 42)),
                 restarts=int(data.get("restarts", 24)),
                 local_search_seconds=float(data.get("seconds", 0.15)),
+                max_cell_score_limit=int(data.get("max_cell", 7)),
             )
             self.send_json(solution_to_dict(solution))
             return
 
         if parsed.path == "/api/evaluate":
             placements = placements_from_payload(data.get("placements", []))
-            solution = evaluate(placements)
+            solution = evaluate(placements, max_cell_score_limit=int(data.get("max_cell", 7)))
             self.send_json(solution_to_dict(solution))
             return
 

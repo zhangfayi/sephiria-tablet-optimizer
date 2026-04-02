@@ -14,15 +14,30 @@ const searchInput = document.getElementById("searchInput");
 const tierFilter = document.getElementById("tierFilter");
 const tabletPool = document.getElementById("tabletPool");
 const board = document.getElementById("board");
+const boardWrap = document.querySelector(".board-wrap");
 const countsPanel = document.getElementById("countsPanel");
 const placementsPanel = document.getElementById("placementsPanel");
 const scoreGrid = document.getElementById("scoreGrid");
 const scoreValue = document.getElementById("scoreValue");
 const positiveValue = document.getElementById("positiveValue");
+const rawValue = document.getElementById("rawValue");
+const maxCellValue = document.getElementById("maxCellValue");
+const coveredValue = document.getElementById("coveredValue");
 const unlockValue = document.getElementById("unlockValue");
+const zoomValue = document.getElementById("zoomValue");
+const zoomInBtn = document.getElementById("zoomInBtn");
+const zoomOutBtn = document.getElementById("zoomOutBtn");
+const maxCellInput = document.getElementById("maxCellInput");
 const solveBtn = document.getElementById("solveBtn");
 const clearBtn = document.getElementById("clearBtn");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
+
+let boardScale = 1;
+
+function getMaxCellLimit() {
+  const parsed = Number.parseInt(maxCellInput.value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 7;
+}
 
 function getPlacedItems() {
   const placements = [];
@@ -152,6 +167,14 @@ function renderBoard() {
   }
 }
 
+function applyZoom() {
+  boardScale = Math.max(0.7, Math.min(1.8, boardScale));
+  document.documentElement.style.setProperty("--board-scale", String(boardScale));
+  zoomValue.textContent = `${Math.round(boardScale * 100)}%`;
+  boardWrap.scrollLeft = 0;
+  boardWrap.scrollTop = 0;
+}
+
 function placeTablet(name, row, col, rotation = 0) {
   const tablet = state.tablets.find((item) => item.name === name);
   if (!tablet) return;
@@ -235,11 +258,14 @@ async function updateEvaluation() {
   const response = await fetch("/api/evaluate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ placements }),
+    body: JSON.stringify({ placements, max_cell: getMaxCellLimit() }),
   });
   const data = await response.json();
   scoreValue.textContent = data.score;
   positiveValue.textContent = data.positive_score;
+  rawValue.textContent = data.raw_score;
+  maxCellValue.textContent = data.max_cell_score;
+  coveredValue.textContent = data.covered_bonus;
   unlockValue.textContent = data.unlock_count;
   renderScoreGrid(data.cell_scores, data.placements);
   renderPlacements(data.placements);
@@ -250,7 +276,7 @@ async function solveCurrentBoard() {
   const response = await fetch("/api/solve", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ counts }),
+    body: JSON.stringify({ counts, max_cell: getMaxCellLimit() }),
   });
   const data = await response.json();
   state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
@@ -279,8 +305,18 @@ async function init() {
   tierFilter.addEventListener("change", renderTabletPool);
   solveBtn.addEventListener("click", solveCurrentBoard);
   clearBtn.addEventListener("click", clearBoard);
+  maxCellInput.addEventListener("change", updateEvaluation);
+  zoomInBtn.addEventListener("click", () => {
+    boardScale += 0.1;
+    applyZoom();
+  });
+  zoomOutBtn.addEventListener("click", () => {
+    boardScale -= 0.1;
+    applyZoom();
+  });
   renderTabletPool();
   renderBoard();
+  applyZoom();
   updateEvaluation();
 }
 

@@ -38,6 +38,10 @@
             <h2>把石板像拼图一样摆出来</h2>
           </div>
           <div class="action-row">
+            <label class="cap-input">
+              <span>单格上限</span>
+              <input id="maxCellInput" type="number" min="1" value="7" />
+            </label>
             <button id="solveBtn" class="primary">自动求解当前石板组合</button>
             <button id="clearBtn" class="ghost">清空棋盘</button>
           </div>
@@ -50,10 +54,20 @@
                 <h3>6x6 背包</h3>
                 <p>拖到格子里即可摆放，点击已摆放石板可旋转，右键可移除。</p>
               </div>
-              <div class="stats-inline">
-                <span>总分 <strong id="scoreValue">0</strong></span>
-                <span>正向 <strong id="positiveValue">0</strong></span>
-                <span>UNLOCK <strong id="unlockValue">0</strong></span>
+              <div class="board-meta">
+                <div class="zoom-controls">
+                  <button id="zoomOutBtn" class="ghost compact" type="button">缩小</button>
+                  <span>缩放 <strong id="zoomValue">100%</strong></span>
+                  <button id="zoomInBtn" class="ghost compact" type="button">放大</button>
+                </div>
+                <div class="stats-inline">
+                  <span>总分 <strong id="scoreValue">0</strong></span>
+                  <span>正向 <strong id="positiveValue">0</strong></span>
+                  <span>原始 <strong id="rawValue">0</strong></span>
+                  <span>峰值 <strong id="maxCellValue">0</strong></span>
+                  <span>覆盖 <strong id="coveredValue">0</strong></span>
+                  <span>UNLOCK <strong id="unlockValue">0</strong></span>
+                </div>
               </div>
             </div>
 
