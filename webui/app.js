@@ -1,0 +1,287 @@
+const state = {
+  tablets: [],
+  board: Array.from({ length: 6 }, () => Array(6).fill(null)),
+};
+
+const tierLabelMap = {
+  common: "普通",
+  uncommon: "高级",
+  rare: "稀有",
+  legendary: "传说",
+};
+
+const searchInput = document.getElementById("searchInput");
+const tierFilter = document.getElementById("tierFilter");
+const tabletPool = document.getElementById("tabletPool");
+const board = document.getElementById("board");
+const countsPanel = document.getElementById("countsPanel");
+const placementsPanel = document.getElementById("placementsPanel");
+const scoreGrid = document.getElementById("scoreGrid");
+const scoreValue = document.getElementById("scoreValue");
+const positiveValue = document.getElementById("positiveValue");
+const unlockValue = document.getElementById("unlockValue");
+const solveBtn = document.getElementById("solveBtn");
+const clearBtn = document.getElementById("clearBtn");
+const tabletCardTemplate = document.getElementById("tabletCardTemplate");
+
+function getPlacedItems() {
+  const placements = [];
+  for (let row = 0; row < 6; row += 1) {
+    for (let col = 0; col < 6; col += 1) {
+      const cell = state.board[row][col];
+      if (cell) {
+        placements.push({
+          name: cell.name,
+          row,
+          col,
+          rotation: cell.rotation || 0,
+        });
+      }
+    }
+  }
+  return placements;
+}
+
+function countPlacedItems() {
+  const counts = {};
+  getPlacedItems().forEach((item) => {
+    counts[item.name] = (counts[item.name] || 0) + 1;
+  });
+  return counts;
+}
+
+async function fetchTablets() {
+  const response = await fetch("/api/tablets");
+  const data = await response.json();
+  state.tablets = data.tablets;
+}
+
+function filteredTablets() {
+  const query = searchInput.value.trim();
+  const tier = tierFilter.value;
+  return state.tablets.filter((tablet) => {
+    const matchesTier = !tier || tablet.tier === tier;
+    const matchesQuery = !query || tablet.name.includes(query);
+    return matchesTier && matchesQuery;
+  });
+}
+
+function renderTabletPool() {
+  tabletPool.innerHTML = "";
+  filteredTablets().forEach((tablet) => {
+    const node = tabletCardTemplate.content.firstElementChild.cloneNode(true);
+    node.dataset.name = tablet.name;
+    node.querySelector("img").src = tablet.image_url;
+    node.querySelector("img").alt = tablet.name;
+    node.querySelector(".tablet-name").textContent = tablet.name;
+    node.querySelector(".tablet-tier").textContent = `${tierLabelMap[tablet.tier] || tablet.tier}${tablet.constraint ? ` · ${tablet.constraint}` : ""}`;
+    node.addEventListener("dragstart", (event) => {
+      event.dataTransfer.setData("text/plain", JSON.stringify({ type: "pool", name: tablet.name }));
+    });
+    tabletPool.appendChild(node);
+  });
+}
+
+function createBoardCell(row, col) {
+  const cell = document.createElement("div");
+  cell.className = "board-cell";
+  cell.dataset.row = row;
+  cell.dataset.col = col;
+
+  cell.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    cell.classList.add("over");
+  });
+  cell.addEventListener("dragleave", () => cell.classList.remove("over"));
+  cell.addEventListener("drop", (event) => {
+    event.preventDefault();
+    cell.classList.remove("over");
+    const data = JSON.parse(event.dataTransfer.getData("text/plain"));
+    if (data.type === "pool") {
+      placeTablet(data.name, row, col, 0);
+    } else if (data.type === "board") {
+      moveTablet(data.fromRow, data.fromCol, row, col);
+    }
+  });
+  cell.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    state.board[row][col] = null;
+    renderBoard();
+    updateEvaluation();
+  });
+  return cell;
+}
+
+function renderBoard() {
+  board.innerHTML = "";
+  for (let row = 0; row < 6; row += 1) {
+    for (let col = 0; col < 6; col += 1) {
+      const cellElement = createBoardCell(row, col);
+      const piece = state.board[row][col];
+      if (piece) {
+        const pieceEl = document.createElement("div");
+        pieceEl.className = "board-piece";
+        pieceEl.draggable = true;
+        pieceEl.addEventListener("dragstart", (event) => {
+          event.dataTransfer.setData(
+            "text/plain",
+            JSON.stringify({ type: "board", fromRow: row, fromCol: col })
+          );
+        });
+        pieceEl.addEventListener("click", () => {
+          piece.rotation = (piece.rotation + 1) % (piece.turnable ? 4 : 1 || 1);
+          renderBoard();
+          updateEvaluation();
+        });
+
+        const img = document.createElement("img");
+        img.src = piece.image_url;
+        img.alt = piece.name;
+        img.style.transform = `rotate(${piece.rotation * 90}deg)`;
+
+        const label = document.createElement("span");
+        label.className = "piece-label";
+        label.textContent = piece.name;
+
+        pieceEl.appendChild(img);
+        pieceEl.appendChild(label);
+        cellElement.appendChild(pieceEl);
+      }
+      board.appendChild(cellElement);
+    }
+  }
+}
+
+function placeTablet(name, row, col, rotation = 0) {
+  const tablet = state.tablets.find((item) => item.name === name);
+  if (!tablet) return;
+  state.board[row][col] = {
+    name: tablet.name,
+    image_url: tablet.image_url,
+    turnable: tablet.turnable,
+    rotation,
+  };
+  renderBoard();
+  updateEvaluation();
+}
+
+function moveTablet(fromRow, fromCol, toRow, toCol) {
+  const piece = state.board[fromRow][fromCol];
+  if (!piece) return;
+  state.board[fromRow][fromCol] = null;
+  state.board[toRow][toCol] = piece;
+  renderBoard();
+  updateEvaluation();
+}
+
+function renderCounts() {
+  const counts = countPlacedItems();
+  countsPanel.innerHTML = "";
+  const names = Object.keys(counts).sort();
+  if (!names.length) {
+    countsPanel.innerHTML = '<div class="count-row"><span>暂无石板</span><span>0</span></div>';
+    return;
+  }
+  names.forEach((name) => {
+    const row = document.createElement("div");
+    row.className = "count-row";
+    row.innerHTML = `<span>${name}</span><strong>${counts[name]}</strong>`;
+    countsPanel.appendChild(row);
+  });
+}
+
+function renderPlacements(placements) {
+  placementsPanel.innerHTML = "";
+  if (!placements.length) {
+    placementsPanel.innerHTML = '<div class="placement-row"><span>还没有摆放石板</span></div>';
+    return;
+  }
+  placements
+    .slice()
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .forEach((placement) => {
+      const row = document.createElement("div");
+      row.className = "placement-row";
+      row.innerHTML = `<span>${placement.name}</span><span>(${placement.row}, ${placement.col}) · R${placement.rotation}</span>`;
+      placementsPanel.appendChild(row);
+    });
+}
+
+function renderScoreGrid(cellScores, placements) {
+  scoreGrid.innerHTML = "";
+  const occupied = new Set(placements.map((item) => `${item.row},${item.col}`));
+  for (let row = 0; row < 6; row += 1) {
+    for (let col = 0; col < 6; col += 1) {
+      const cell = document.createElement("div");
+      cell.className = "score-cell";
+      const key = `${row},${col}`;
+      if (occupied.has(key)) {
+        cell.classList.add("occupied");
+        cell.textContent = "XX";
+      } else {
+        const score = cellScores[row][col];
+        cell.textContent = score;
+        if (score > 0) cell.classList.add("positive");
+        if (score < 0) cell.classList.add("negative");
+      }
+      scoreGrid.appendChild(cell);
+    }
+  }
+}
+
+async function updateEvaluation() {
+  renderCounts();
+  const placements = getPlacedItems();
+  const response = await fetch("/api/evaluate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ placements }),
+  });
+  const data = await response.json();
+  scoreValue.textContent = data.score;
+  positiveValue.textContent = data.positive_score;
+  unlockValue.textContent = data.unlock_count;
+  renderScoreGrid(data.cell_scores, data.placements);
+  renderPlacements(data.placements);
+}
+
+async function solveCurrentBoard() {
+  const counts = countPlacedItems();
+  const response = await fetch("/api/solve", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ counts }),
+  });
+  const data = await response.json();
+  state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
+  data.placements.forEach((placement) => {
+    const tablet = state.tablets.find((item) => item.name === placement.name);
+    state.board[placement.row][placement.col] = {
+      name: placement.name,
+      image_url: tablet?.image_url || placement.image_url,
+      turnable: tablet?.turnable || false,
+      rotation: placement.rotation,
+    };
+  });
+  renderBoard();
+  await updateEvaluation();
+}
+
+function clearBoard() {
+  state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
+  renderBoard();
+  updateEvaluation();
+}
+
+async function init() {
+  await fetchTablets();
+  searchInput.addEventListener("input", renderTabletPool);
+  tierFilter.addEventListener("change", renderTabletPool);
+  solveBtn.addEventListener("click", solveCurrentBoard);
+  clearBtn.addEventListener("click", clearBoard);
+  renderTabletPool();
+  renderBoard();
+  updateEvaluation();
+}
+
+init();

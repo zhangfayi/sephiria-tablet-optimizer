@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sephiria 石板编排台</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand-block">
+          <p class="eyebrow">Sephiria Tablet Lab</p>
+          <h1>石板编排台</h1>
+          <p class="lede">
+            直接拖拽石板到 6x6 背包，观察增幅分布，或让求解器给出当前石板组合的最优摆法。
+          </p>
+        </div>
+
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="搜索石板名称" />
+          <select id="tierFilter">
+            <option value="">全部品质</option>
+            <option value="common">普通</option>
+            <option value="uncommon">高级</option>
+            <option value="rare">稀有</option>
+            <option value="legendary">传说</option>
+          </select>
+        </div>
+
+        <div id="tabletPool" class="tablet-pool"></div>
+      </aside>
+
+      <main class="workspace">
+        <section class="hero-strip">
+          <div>
+            <p class="eyebrow">Interactive Planner</p>
+            <h2>把石板像拼图一样摆出来</h2>
+          </div>
+          <div class="action-row">
+            <button id="solveBtn" class="primary">自动求解当前石板组合</button>
+            <button id="clearBtn" class="ghost">清空棋盘</button>
+          </div>
+        </section>
+
+        <section class="board-section">
+          <div class="board-wrap">
+            <div class="board-header">
+              <div>
+                <h3>6x6 背包</h3>
+                <p>拖到格子里即可摆放，点击已摆放石板可旋转，右键可移除。</p>
+              </div>
+              <div class="stats-inline">
+                <span>总分 <strong id="scoreValue">0</strong></span>
+                <span>正向 <strong id="positiveValue">0</strong></span>
+                <span>UNLOCK <strong id="unlockValue">0</strong></span>
+              </div>
+            </div>
+
+            <div id="board" class="board-grid"></div>
+          </div>
+
+          <div class="inspector">
+            <div class="panel">
+              <h3>当前石板组合</h3>
+              <div id="countsPanel" class="counts-panel"></div>
+            </div>
+
+            <div class="panel">
+              <h3>每格增幅</h3>
+              <div id="scoreGrid" class="score-grid"></div>
+            </div>
+
+            <div class="panel">
+              <h3>摆放明细</h3>
+              <div id="placementsPanel" class="placements-panel"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <template id="tabletCardTemplate">
+      <button class="tablet-card" draggable="true">
+        <img alt="" />
+        <span class="tablet-name"></span>
+        <span class="tablet-tier"></span>
+      </button>
+    </template>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

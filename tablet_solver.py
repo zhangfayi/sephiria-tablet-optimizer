@@ -1,0 +1,472 @@
+from __future__ import annotations
+
+import argparse
+import random
+import time
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+from tablet_catalog import Tablet, get_tablet
+
+
+GRID_SIZE = 6
+SPECIAL_KEYS = {"ROW", "COL", "SLASH", "BACK_SLASH", "TOP", "BOTTOM", "LEFT", "RIGHT"}
+
+
+@dataclass(frozen=True)
+class Placement:
+    tablet: Tablet
+    row: int
+    col: int
+    rotation: int = 0
+
+
+@dataclass
+class Solution:
+    score: int
+    positive_score: int
+    unlock_count: int
+    placements: List[Placement]
+    cell_scores: List[List[int]]
+
+    def render_layout(self) -> str:
+        grid = [[" . " for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)]
+        for placement in self.placements:
+            label = placement.tablet.chinese_name[:2].ljust(2)
+            grid[placement.row][placement.col] = label
+        return "\n".join(" ".join(row) for row in grid)
+
+    def render_scores(self) -> str:
+        rows = []
+        occupied = {(p.row, p.col) for p in self.placements}
+        for r in range(GRID_SIZE):
+            parts = []
+            for c in range(GRID_SIZE):
+                if (r, c) in occupied:
+                    parts.append(" XX")
+                else:
+                    parts.append(f"{self.cell_scores[r][c]:>3}")
+            rows.append(" ".join(parts))
+        return "\n".join(rows)
+
+
+def offset_to_coord(offset: int) -> Tuple[int, int]:
+    dy = offset // GRID_SIZE
+    dx = offset % GRID_SIZE
+    if dx > 3:
+        dx -= GRID_SIZE
+        dy += 1
+    return dx, dy
+
+
+def rotate_point(dx: int, dy: int) -> Tuple[int, int]:
+    return -dy, dx
+
+
+def rotate_keyword(key: str) -> str:
+    rotation_map = {
+        "ROW": "COL",
+        "COL": "ROW",
+        "TOP": "RIGHT",
+        "RIGHT": "BOTTOM",
+        "BOTTOM": "LEFT",
+        "LEFT": "TOP",
+        "SLASH": "BACK_SLASH",
+        "BACK_SLASH": "SLASH",
+    }
+    return rotation_map.get(key, key)
+
+
+def get_rotated_directions(tablet: Tablet, rotation: int) -> List[Tuple[object, object]]:
+    directions = list(tablet.directions)
+    if rotation == 0:
+        converted = []
+        for key, value in directions:
+            if isinstance(key, int):
+                converted.append((offset_to_coord(key), value))
+            else:
+                converted.append((key, value))
+        return converted
+
+    current = directions
+    for _ in range(rotation):
+        rotated = []
+        for key, value in current:
+            if isinstance(key, int):
+                dx, dy = offset_to_coord(key)
+                new_key = rotate_point(dx, dy)
+            elif isinstance(key, tuple):
+                new_key = rotate_point(key[0], key[1])
+            elif isinstance(key, str):
+                new_key = rotate_keyword(key)
+            else:
+                new_key = key
+            rotated.append((new_key, value))
+        current = rotated
+    return list(current)
+
+
+def line_cells(kind: str, row: int, col: int) -> Iterable[Tuple[int, int]]:
+    if kind == "ROW":
+        for c in range(GRID_SIZE):
+            yield row, c
+    elif kind == "COL":
+        for r in range(GRID_SIZE):
+            yield r, col
+    elif kind == "TOP":
+        for c in range(GRID_SIZE):
+            yield 0, c
+    elif kind == "BOTTOM":
+        for c in range(GRID_SIZE):
+            yield GRID_SIZE - 1, c
+    elif kind == "LEFT":
+        for r in range(GRID_SIZE):
+            yield r, 0
+    elif kind == "RIGHT":
+        for r in range(GRID_SIZE):
+            yield r, GRID_SIZE - 1
+    elif kind == "SLASH":
+        total = row + col
+        for r in range(GRID_SIZE):
+            c = total - r
+            if 0 <= c < GRID_SIZE:
+                yield r, c
+    elif kind == "BACK_SLASH":
+        delta = row - col
+        for r in range(GRID_SIZE):
+            c = r - delta
+            if 0 <= c < GRID_SIZE:
+                yield r, c
+
+
+def evaluate(placements: Sequence[Placement]) -> Solution:
+    occupied = {(p.row, p.col) for p in placements}
+    scores = [[0 for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)]
+    unlock_count = 0
+
+    for placement in placements:
+        for key, value in get_rotated_directions(placement.tablet, placement.rotation):
+            if isinstance(key, tuple):
+                target_row = placement.row + key[1]
+                target_col = placement.col + key[0]
+                if 0 <= target_row < GRID_SIZE and 0 <= target_col < GRID_SIZE:
+                    if value == "UNLOCK":
+                        unlock_count += 1
+                    elif isinstance(value, int) and (target_row, target_col) not in occupied:
+                        scores[target_row][target_col] += value
+            elif isinstance(key, str) and key in SPECIAL_KEYS:
+                targets = list(line_cells(key, placement.row, placement.col))
+                if value == "UNLOCK":
+                    unlock_count += len(targets)
+                elif isinstance(value, int):
+                    for target_row, target_col in targets:
+                        if (target_row, target_col) not in occupied:
+                            scores[target_row][target_col] += value
+
+    total_score = 0
+    positive_score = 0
+    for r in range(GRID_SIZE):
+        for c in range(GRID_SIZE):
+            if (r, c) in occupied:
+                continue
+            total_score += scores[r][c]
+            if scores[r][c] > 0:
+                positive_score += scores[r][c]
+
+    return Solution(
+        score=total_score,
+        positive_score=positive_score,
+        unlock_count=unlock_count,
+        placements=list(placements),
+        cell_scores=scores,
+    )
+
+
+def expand_counts(tablet_counts: Dict[str, int]) -> List[Tablet]:
+    tablets: List[Tablet] = []
+    for name, count in tablet_counts.items():
+        if count <= 0:
+            continue
+        tablet = get_tablet(name)
+        tablets.extend([tablet] * count)
+    return tablets
+
+
+def candidate_rotations(tablet: Tablet) -> range:
+    return range(4) if tablet.turnable else range(1)
+
+
+def placement_allowed(tablet: Tablet, row: int, col: int) -> bool:
+    if tablet.constraint == "last_row":
+        return row == GRID_SIZE - 1
+    if tablet.constraint == "first_row":
+        return row == 0
+    if tablet.constraint == "first_or_last_col":
+        return col in {0, GRID_SIZE - 1}
+    return True
+
+
+def standalone_value(tablet: Tablet, rotation: int) -> int:
+    center = GRID_SIZE // 2
+    if not placement_allowed(tablet, center, center):
+        candidates = [
+            (row, col)
+            for row in range(GRID_SIZE)
+            for col in range(GRID_SIZE)
+            if placement_allowed(tablet, row, col)
+        ]
+        if not candidates:
+            return -10**9
+        row, col = candidates[0]
+        placement = Placement(tablet, row, col, rotation)
+        return evaluate([placement]).score
+    placement = Placement(tablet, center, center, rotation)
+    return evaluate([placement]).score
+
+
+def sort_tablets(tablets: Sequence[Tablet], rng: random.Random) -> List[Tablet]:
+    decorated = []
+    for tablet in tablets:
+        best = max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet))
+        decorated.append((best, rng.random(), tablet))
+    decorated.sort(key=lambda item: (-item[0], item[1]))
+    return [tablet for _, _, tablet in decorated]
+
+
+def greedy_initial_solution(tablets: Sequence[Tablet], rng: random.Random) -> Solution:
+    placements: List[Placement] = []
+    occupied = set()
+
+    for tablet in sort_tablets(tablets, rng):
+        best_candidate: Optional[Placement] = None
+        best_solution: Optional[Solution] = None
+
+        row_order = list(range(GRID_SIZE))
+        col_order = list(range(GRID_SIZE))
+        rng.shuffle(row_order)
+        rng.shuffle(col_order)
+
+        for row in row_order:
+            for col in col_order:
+                if (row, col) in occupied:
+                    continue
+                if not placement_allowed(tablet, row, col):
+                    continue
+                for rotation in candidate_rotations(tablet):
+                    candidate = Placement(tablet, row, col, rotation)
+                    solution = evaluate([*placements, candidate])
+                    if best_solution is None or solution.score > best_solution.score:
+                        best_solution = solution
+                        best_candidate = candidate
+
+        if best_candidate is None:
+            raise ValueError("石板数量超过 6x6 可容纳上限")
+
+        placements.append(best_candidate)
+        occupied.add((best_candidate.row, best_candidate.col))
+
+    return evaluate(placements)
+
+
+def improve_solution(initial: Solution, rng: random.Random, time_limit: float) -> Solution:
+    best = initial
+    current = initial
+    deadline = time.time() + time_limit
+
+    while time.time() < deadline:
+        improved = False
+
+        for index, placement in enumerate(current.placements):
+            others = current.placements[:index] + current.placements[index + 1 :]
+            occupied = {(p.row, p.col) for p in others}
+            local_best = current
+            local_best_placement = placement
+
+            for row in range(GRID_SIZE):
+                for col in range(GRID_SIZE):
+                    if (row, col) in occupied:
+                        continue
+                    if not placement_allowed(placement.tablet, row, col):
+                        continue
+                    for rotation in candidate_rotations(placement.tablet):
+                        candidate_placement = Placement(placement.tablet, row, col, rotation)
+                        candidate_solution = evaluate([*others, candidate_placement])
+                        if candidate_solution.score > local_best.score:
+                            local_best = candidate_solution
+                            local_best_placement = candidate_placement
+
+            if local_best.score > current.score:
+                new_placements = others + [local_best_placement]
+                current = evaluate(new_placements)
+                if current.score > best.score:
+                    best = current
+                improved = True
+                break
+
+        if improved:
+            continue
+
+        shuffled = current.placements[:]
+        rng.shuffle(shuffled)
+        current = evaluate(shuffled)
+        break
+
+    return best
+
+
+def upper_bound(placed: Sequence[Placement], remaining: Sequence[Tablet]) -> int:
+    current_score = evaluate(placed).score
+    optimistic = current_score
+    for tablet in remaining:
+        optimistic += max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet))
+    return optimistic
+
+
+def exact_search(tablets: Sequence[Tablet]) -> Solution:
+    ordered = sorted(
+        tablets,
+        key=lambda tablet: max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet)),
+        reverse=True,
+    )
+    best = Solution(score=-10**9, positive_score=0, unlock_count=0, placements=[], cell_scores=[[0] * GRID_SIZE for _ in range(GRID_SIZE)])
+
+    def dfs(index: int, placements: List[Placement], occupied: set[Tuple[int, int]]) -> None:
+        nonlocal best
+        if index == len(ordered):
+            solution = evaluate(placements)
+            if solution.score > best.score:
+                best = solution
+            return
+
+        if upper_bound(placements, ordered[index:]) <= best.score:
+            return
+
+        tablet = ordered[index]
+        candidates: List[Tuple[int, Placement]] = []
+        for row in range(GRID_SIZE):
+            for col in range(GRID_SIZE):
+                if (row, col) in occupied:
+                    continue
+                if not placement_allowed(tablet, row, col):
+                    continue
+                for rotation in candidate_rotations(tablet):
+                    placement = Placement(tablet, row, col, rotation)
+                    score = evaluate([*placements, placement]).score
+                    candidates.append((score, placement))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+
+        for _, placement in candidates:
+            placements.append(placement)
+            occupied.add((placement.row, placement.col))
+            dfs(index + 1, placements, occupied)
+            occupied.remove((placement.row, placement.col))
+            placements.pop()
+
+    dfs(0, [], set())
+    return best
+
+
+def solve_tablets(
+    tablet_counts: Dict[str, int],
+    *,
+    seed: int = 42,
+    restarts: int = 24,
+    local_search_seconds: float = 0.15,
+) -> Solution:
+    tablets = expand_counts(tablet_counts)
+    if not tablets:
+        return evaluate([])
+    if len(tablets) > GRID_SIZE * GRID_SIZE:
+        raise ValueError("石板总数不能超过 36")
+
+    if len(tablets) <= 7:
+        return exact_search(tablets)
+
+    rng = random.Random(seed)
+    best: Optional[Solution] = None
+    for _ in range(restarts):
+        initial = greedy_initial_solution(tablets, rng)
+        candidate = improve_solution(initial, rng, local_search_seconds)
+        if best is None or candidate.score > best.score:
+            best = candidate
+
+    if best is None:
+        raise RuntimeError("求解失败")
+    return best
+
+
+def parse_counts(items: Sequence[str]) -> Dict[str, int]:
+    result: Dict[str, int] = {}
+    for item in items:
+        if "=" not in item:
+            raise ValueError(f"参数格式错误: {item}，应为 石板名=数量")
+        name, raw_count = item.split("=", 1)
+        count = int(raw_count)
+        result[name] = result.get(name, 0) + count
+    return result
+
+
+def render_placements(placements: Sequence[Placement]) -> str:
+    lines = []
+    for placement in sorted(placements, key=lambda p: (p.row, p.col, p.tablet.chinese_name)):
+        lines.append(
+            f"- {placement.tablet.chinese_name}: row={placement.row}, col={placement.col}, rotation={placement.rotation}, image={placement.tablet.image_path}"
+        )
+    return "\n".join(lines)
+
+
+def placements_from_payload(items: Sequence[Dict[str, int | str]]) -> List[Placement]:
+    placements: List[Placement] = []
+    for item in items:
+        name = str(item["name"])
+        row = int(item["row"])
+        col = int(item["col"])
+        rotation = int(item.get("rotation", 0))
+        placements.append(Placement(get_tablet(name), row, col, rotation))
+    return placements
+
+
+def solution_to_dict(solution: Solution) -> Dict[str, object]:
+    return {
+        "score": solution.score,
+        "positive_score": solution.positive_score,
+        "unlock_count": solution.unlock_count,
+        "placements": [
+            {
+                "name": placement.tablet.chinese_name,
+                "row": placement.row,
+                "col": placement.col,
+                "rotation": placement.rotation,
+                "image_path": str(placement.tablet.image_path),
+            }
+            for placement in solution.placements
+        ],
+        "cell_scores": solution.cell_scores,
+        "layout": solution.render_layout(),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Sephiria 石板 6x6 独立求解器")
+    parser.add_argument("tablets", nargs="+", help="石板输入，格式如 遮阳=3 希望=2")
+    parser.add_argument("--seed", type=int, default=42, help="随机种子")
+    parser.add_argument("--restarts", type=int, default=24, help="启发式重启次数")
+    parser.add_argument("--seconds", type=float, default=0.15, help="每次局部搜索秒数")
+    args = parser.parse_args()
+
+    counts = parse_counts(args.tablets)
+    solution = solve_tablets(counts, seed=args.seed, restarts=args.restarts, local_search_seconds=args.seconds)
+
+    print(f"总分: {solution.score}")
+    print(f"正向总分: {solution.positive_score}")
+    print(f"UNLOCK 数: {solution.unlock_count}")
+    print("\n布局:")
+    print(solution.render_layout())
+    print("\n每格增幅:")
+    print(solution.render_scores())
+    print("\n摆放明细:")
+    print(render_placements(solution.placements))
+
+
+if __name__ == "__main__":
+    main()
