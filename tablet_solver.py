@@ -10,6 +10,8 @@ from tablet_catalog import Tablet, get_tablet
 
 
 GRID_SIZE = 6
+BASE_SLOT_COUNT = 36
+EXPANDED_SLOT_COUNT = 38
 DEFAULT_MAX_CELL_SCORE = 7
 SPECIAL_KEYS = {"ROW", "COL", "SLASH", "BACK_SLASH", "TOP", "BOTTOM", "LEFT", "RIGHT"}
 
@@ -30,11 +32,13 @@ class Solution:
     covered_bonus: int
     max_cell_score: int
     unlock_count: int
+    slot_count: int
     placements: List[Placement]
     cell_scores: List[List[int]]
 
     def render_layout(self) -> str:
-        grid = [[" . " for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)]
+        rows = grid_height(self.slot_count)
+        grid = [["   " if is_valid_cell(r, c, self.slot_count) else "## " for c in range(GRID_SIZE)] for r in range(rows)]
         for placement in self.placements:
             label = placement.tablet.chinese_name[:2].ljust(2)
             grid[placement.row][placement.col] = label
@@ -43,9 +47,12 @@ class Solution:
     def render_scores(self) -> str:
         rows = []
         occupied = {(p.row, p.col) for p in self.placements}
-        for r in range(GRID_SIZE):
+        for r in range(grid_height(self.slot_count)):
             parts = []
             for c in range(GRID_SIZE):
+                if not is_valid_cell(r, c, self.slot_count):
+                    parts.append(" ##")
+                    continue
                 if (r, c) in occupied:
                     parts.append(" XX")
                 else:
@@ -56,12 +63,11 @@ class Solution:
     def dense_priority_signature(self) -> Tuple[int, ...]:
         occupied = {(p.row, p.col) for p in self.placements}
         values: List[int] = []
-        for r in range(GRID_SIZE):
-            for c in range(GRID_SIZE):
-                if (r, c) in occupied:
-                    continue
-                if self.cell_scores[r][c] > 0:
-                    values.append(self.cell_scores[r][c])
+        for r, c in valid_positions(self.slot_count):
+            if (r, c) in occupied:
+                continue
+            if self.cell_scores[r][c] > 0:
+                values.append(self.cell_scores[r][c])
         values.sort(reverse=True)
         return tuple(values)
 
@@ -70,31 +76,46 @@ class Solution:
         maxed = 0
         positive_cells = 0
         total_positive = 0
-        for r in range(GRID_SIZE):
-            for c in range(GRID_SIZE):
-                if (r, c) in occupied:
-                    continue
-                value = self.cell_scores[r][c]
-                if value > 0:
-                    positive_cells += 1
-                    total_positive += value
-                    if value == max_cell_score_limit:
-                        maxed += 1
+        for r, c in valid_positions(self.slot_count):
+            if (r, c) in occupied:
+                continue
+            value = self.cell_scores[r][c]
+            if value > 0:
+                positive_cells += 1
+                total_positive += value
+                if value == max_cell_score_limit:
+                    maxed += 1
         return (maxed, positive_cells, total_positive)
 
     def gradient_histogram_signature(self, max_cell_score_limit: int) -> Tuple[int, ...]:
         occupied = {(p.row, p.col) for p in self.placements}
         counts = [0 for _ in range(max_cell_score_limit)]
-        for r in range(GRID_SIZE):
-            for c in range(GRID_SIZE):
-                if (r, c) in occupied:
-                    continue
-                value = self.cell_scores[r][c]
-                if value > 0:
-                    bucket = min(value, max_cell_score_limit) - 1
-                    counts[bucket] += 1
+        for r, c in valid_positions(self.slot_count):
+            if (r, c) in occupied:
+                continue
+            value = self.cell_scores[r][c]
+            if value > 0:
+                bucket = min(value, max_cell_score_limit) - 1
+                counts[bucket] += 1
         counts.reverse()
         return tuple(counts)
+
+
+def grid_height(slot_count: int) -> int:
+    return (slot_count + GRID_SIZE - 1) // GRID_SIZE
+
+
+def is_valid_cell(row: int, col: int, slot_count: int) -> bool:
+    return 0 <= col < GRID_SIZE and 0 <= row < grid_height(slot_count) and (row * GRID_SIZE + col) < slot_count
+
+
+def valid_positions(slot_count: int) -> List[Tuple[int, int]]:
+    return [
+        (row, col)
+        for row in range(grid_height(slot_count))
+        for col in range(GRID_SIZE)
+        if is_valid_cell(row, col, slot_count)
+    ]
 
 
 def offset_to_coord(offset: int) -> Tuple[int, int]:
@@ -153,42 +174,58 @@ def get_rotated_directions(tablet: Tablet, rotation: int) -> List[Tuple[object, 
     return list(current)
 
 
-def line_cells(kind: str, row: int, col: int) -> Iterable[Tuple[int, int]]:
+def line_cells(kind: str, row: int, col: int, slot_count: int) -> Iterable[Tuple[int, int]]:
     if kind == "ROW":
         for c in range(GRID_SIZE):
-            yield row, c
+            if is_valid_cell(row, c, slot_count):
+                yield row, c
     elif kind == "COL":
-        for r in range(GRID_SIZE):
-            yield r, col
+        for r in range(grid_height(slot_count)):
+            if is_valid_cell(r, col, slot_count):
+                yield r, col
     elif kind == "TOP":
         for c in range(GRID_SIZE):
-            yield 0, c
+            if is_valid_cell(0, c, slot_count):
+                yield 0, c
     elif kind == "BOTTOM":
         for c in range(GRID_SIZE):
-            yield GRID_SIZE - 1, c
+            for r in range(grid_height(slot_count) - 1, -1, -1):
+                if is_valid_cell(r, c, slot_count):
+                    yield r, c
+                    break
     elif kind == "LEFT":
-        for r in range(GRID_SIZE):
-            yield r, 0
+        for r in range(grid_height(slot_count)):
+            for c in range(GRID_SIZE):
+                if is_valid_cell(r, c, slot_count):
+                    yield r, c
+                    break
     elif kind == "RIGHT":
-        for r in range(GRID_SIZE):
-            yield r, GRID_SIZE - 1
+        for r in range(grid_height(slot_count)):
+            for c in range(GRID_SIZE - 1, -1, -1):
+                if is_valid_cell(r, c, slot_count):
+                    yield r, c
+                    break
     elif kind == "SLASH":
         total = row + col
-        for r in range(GRID_SIZE):
+        for r in range(grid_height(slot_count)):
             c = total - r
-            if 0 <= c < GRID_SIZE:
+            if is_valid_cell(r, c, slot_count):
                 yield r, c
     elif kind == "BACK_SLASH":
         delta = row - col
-        for r in range(GRID_SIZE):
+        for r in range(grid_height(slot_count)):
             c = r - delta
-            if 0 <= c < GRID_SIZE:
+            if is_valid_cell(r, c, slot_count):
                 yield r, c
 
 
-def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE) -> Solution:
+def evaluate(
+    placements: Sequence[Placement],
+    max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+    slot_count: int = BASE_SLOT_COUNT,
+) -> Solution:
     occupied = {(p.row, p.col) for p in placements}
-    scores = [[0 for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)]
+    scores = [[0 for _ in range(GRID_SIZE)] for _ in range(grid_height(slot_count))]
     unlock_count = 0
 
     for placement in placements:
@@ -196,13 +233,13 @@ def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAUL
             if isinstance(key, tuple):
                 target_row = placement.row + key[1]
                 target_col = placement.col + key[0]
-                if 0 <= target_row < GRID_SIZE and 0 <= target_col < GRID_SIZE:
+                if is_valid_cell(target_row, target_col, slot_count):
                     if value == "UNLOCK":
                         unlock_count += 1
                     elif isinstance(value, int):
                         scores[target_row][target_col] += value
             elif isinstance(key, str) and key in SPECIAL_KEYS:
-                targets = list(line_cells(key, placement.row, placement.col))
+                targets = list(line_cells(key, placement.row, placement.col, slot_count))
                 if value == "UNLOCK":
                     unlock_count += sum(
                         1
@@ -220,8 +257,7 @@ def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAUL
     raw_score = 0
     covered_bonus = 0
     max_cell_score = 0
-    for r in range(GRID_SIZE):
-        for c in range(GRID_SIZE):
+    for r, c in valid_positions(slot_count):
             capped_score = min(scores[r][c], max_cell_score_limit)
             raw_score += capped_score
             if (r, c) in occupied:
@@ -241,6 +277,7 @@ def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAUL
         covered_bonus=covered_bonus,
         max_cell_score=max_cell_score,
         unlock_count=unlock_count,
+        slot_count=slot_count,
         placements=list(placements),
         cell_scores=scores,
     )
@@ -323,9 +360,11 @@ def candidate_rotations(tablet: Tablet) -> range:
     return range(4) if tablet.turnable else range(1)
 
 
-def placement_allowed(tablet: Tablet, row: int, col: int) -> bool:
+def placement_allowed(tablet: Tablet, row: int, col: int, slot_count: int) -> bool:
+    if not is_valid_cell(row, col, slot_count):
+        return False
     if tablet.constraint == "last_row":
-        return row == GRID_SIZE - 1
+        return row == grid_height(slot_count) - 1
     if tablet.constraint == "first_row":
         return row == 0
     if tablet.constraint == "first_or_last_col":
@@ -333,28 +372,28 @@ def placement_allowed(tablet: Tablet, row: int, col: int) -> bool:
     return True
 
 
-def standalone_value(tablet: Tablet, rotation: int) -> int:
-    center = GRID_SIZE // 2
-    if not placement_allowed(tablet, center, center):
+def standalone_value(tablet: Tablet, rotation: int, slot_count: int = BASE_SLOT_COUNT) -> int:
+    center_row = min(grid_height(slot_count) // 2, grid_height(slot_count) - 1)
+    center_col = GRID_SIZE // 2
+    if not placement_allowed(tablet, center_row, center_col, slot_count):
         candidates = [
             (row, col)
-            for row in range(GRID_SIZE)
-            for col in range(GRID_SIZE)
-            if placement_allowed(tablet, row, col)
+            for row, col in valid_positions(slot_count)
+            if placement_allowed(tablet, row, col, slot_count)
         ]
         if not candidates:
             return -10**9
         row, col = candidates[0]
         placement = Placement(tablet, row, col, rotation)
-        return evaluate([placement]).score
-    placement = Placement(tablet, center, center, rotation)
-    return evaluate([placement]).score
+        return evaluate([placement], slot_count=slot_count).score
+    placement = Placement(tablet, center_row, center_col, rotation)
+    return evaluate([placement], slot_count=slot_count).score
 
 
-def sort_tablets(tablets: Sequence[Tablet], rng: random.Random) -> List[Tablet]:
+def sort_tablets(tablets: Sequence[Tablet], rng: random.Random, slot_count: int = BASE_SLOT_COUNT) -> List[Tablet]:
     decorated = []
     for tablet in tablets:
-        best = max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet))
+        best = max(standalone_value(tablet, rot, slot_count=slot_count) for rot in candidate_rotations(tablet))
         decorated.append((best, rng.random(), tablet))
     decorated.sort(key=lambda item: (-item[0], item[1]))
     return [tablet for _, _, tablet in decorated]
@@ -365,15 +404,16 @@ def greedy_initial_solution(
     rng: random.Random,
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
+    slot_count: int = BASE_SLOT_COUNT,
 ) -> Solution:
     placements: List[Placement] = []
     occupied = set()
 
-    for tablet in sort_tablets(tablets, rng):
+    for tablet in sort_tablets(tablets, rng, slot_count=slot_count):
         best_candidate: Optional[Placement] = None
         best_solution: Optional[Solution] = None
 
-        row_order = list(range(GRID_SIZE))
+        row_order = list(range(grid_height(slot_count)))
         col_order = list(range(GRID_SIZE))
         rng.shuffle(row_order)
         rng.shuffle(col_order)
@@ -382,11 +422,15 @@ def greedy_initial_solution(
             for col in col_order:
                 if (row, col) in occupied:
                     continue
-                if not placement_allowed(tablet, row, col):
+                if not placement_allowed(tablet, row, col, slot_count):
                     continue
                 for rotation in candidate_rotations(tablet):
                     candidate = Placement(tablet, row, col, rotation)
-                    solution = evaluate([*placements, candidate], max_cell_score_limit=max_cell_score_limit)
+                    solution = evaluate(
+                        [*placements, candidate],
+                        max_cell_score_limit=max_cell_score_limit,
+                        slot_count=slot_count,
+                    )
                     if better_solution(solution, best_solution, tie_break_mode, max_cell_score_limit):
                         best_solution = solution
                         best_candidate = candidate
@@ -397,7 +441,7 @@ def greedy_initial_solution(
         placements.append(best_candidate)
         occupied.add((best_candidate.row, best_candidate.col))
 
-    return evaluate(placements, max_cell_score_limit=max_cell_score_limit)
+    return evaluate(placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
 
 
 def improve_solution(
@@ -406,6 +450,7 @@ def improve_solution(
     time_limit: float,
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
+    slot_count: int = BASE_SLOT_COUNT,
 ) -> Solution:
     best = initial
     current = initial
@@ -420,22 +465,26 @@ def improve_solution(
             local_best = current
             local_best_placement = placement
 
-            for row in range(GRID_SIZE):
+            for row in range(grid_height(slot_count)):
                 for col in range(GRID_SIZE):
                     if (row, col) in occupied:
                         continue
-                    if not placement_allowed(placement.tablet, row, col):
+                    if not placement_allowed(placement.tablet, row, col, slot_count):
                         continue
                     for rotation in candidate_rotations(placement.tablet):
                         candidate_placement = Placement(placement.tablet, row, col, rotation)
-                        candidate_solution = evaluate([*others, candidate_placement], max_cell_score_limit=max_cell_score_limit)
+                        candidate_solution = evaluate(
+                            [*others, candidate_placement],
+                            max_cell_score_limit=max_cell_score_limit,
+                            slot_count=slot_count,
+                        )
                         if better_solution(candidate_solution, local_best, tie_break_mode, max_cell_score_limit):
                             local_best = candidate_solution
                             local_best_placement = candidate_placement
 
             if better_solution(local_best, current, tie_break_mode, max_cell_score_limit):
                 new_placements = others + [local_best_placement]
-                current = evaluate(new_placements, max_cell_score_limit=max_cell_score_limit)
+                current = evaluate(new_placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
                 if better_solution(current, best, tie_break_mode, max_cell_score_limit):
                     best = current
                 improved = True
@@ -446,17 +495,17 @@ def improve_solution(
 
         shuffled = current.placements[:]
         rng.shuffle(shuffled)
-        current = evaluate(shuffled, max_cell_score_limit=max_cell_score_limit)
+        current = evaluate(shuffled, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
         break
 
     return best
 
 
-def upper_bound(placed: Sequence[Placement], remaining: Sequence[Tablet]) -> int:
-    current_score = evaluate(placed).score
+def upper_bound(placed: Sequence[Placement], remaining: Sequence[Tablet], slot_count: int = BASE_SLOT_COUNT) -> int:
+    current_score = evaluate(placed, slot_count=slot_count).score
     optimistic = current_score
     for tablet in remaining:
-        optimistic += max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet))
+        optimistic += max(standalone_value(tablet, rot, slot_count=slot_count) for rot in candidate_rotations(tablet))
     return optimistic
 
 
@@ -464,10 +513,11 @@ def exact_search(
     tablets: Sequence[Tablet],
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
+    slot_count: int = BASE_SLOT_COUNT,
 ) -> Solution:
     ordered = sorted(
         tablets,
-        key=lambda tablet: max(standalone_value(tablet, rot) for rot in candidate_rotations(tablet)),
+        key=lambda tablet: max(standalone_value(tablet, rot, slot_count=slot_count) for rot in candidate_rotations(tablet)),
         reverse=True,
     )
     best = Solution(
@@ -477,32 +527,37 @@ def exact_search(
         covered_bonus=10**9,
         max_cell_score=-10**9,
         unlock_count=0,
+        slot_count=slot_count,
         placements=[],
-        cell_scores=[[0] * GRID_SIZE for _ in range(GRID_SIZE)],
+        cell_scores=[[0] * GRID_SIZE for _ in range(grid_height(slot_count))],
     )
 
     def dfs(index: int, placements: List[Placement], occupied: set[Tuple[int, int]]) -> None:
         nonlocal best
         if index == len(ordered):
-            solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit)
+            solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
             if better_solution(solution, best, tie_break_mode, max_cell_score_limit):
                 best = solution
             return
 
-        if upper_bound(placements, ordered[index:]) <= best.score:
+        if upper_bound(placements, ordered[index:], slot_count=slot_count) <= best.score:
             return
 
         tablet = ordered[index]
         candidates: List[Tuple[int, Placement]] = []
-        for row in range(GRID_SIZE):
+        for row in range(grid_height(slot_count)):
             for col in range(GRID_SIZE):
                 if (row, col) in occupied:
                     continue
-                if not placement_allowed(tablet, row, col):
+                if not placement_allowed(tablet, row, col, slot_count):
                     continue
                 for rotation in candidate_rotations(tablet):
                     placement = Placement(tablet, row, col, rotation)
-                    score = evaluate([*placements, placement], max_cell_score_limit=max_cell_score_limit).score
+                    score = evaluate(
+                        [*placements, placement],
+                        max_cell_score_limit=max_cell_score_limit,
+                        slot_count=slot_count,
+                    ).score
                     candidates.append((score, placement))
         candidates.sort(key=lambda item: item[0], reverse=True)
 
@@ -525,18 +580,20 @@ def solve_tablets(
     local_search_seconds: float = 0.15,
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
+    slot_count: int = BASE_SLOT_COUNT,
 ) -> Solution:
     tablets = expand_counts(tablet_counts)
     if not tablets:
-        return evaluate([], max_cell_score_limit=max_cell_score_limit)
-    if len(tablets) > GRID_SIZE * GRID_SIZE:
-        raise ValueError("石板总数不能超过 36")
+        return evaluate([], max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
+    if len(tablets) > slot_count:
+        raise ValueError(f"石板总数不能超过 {slot_count}")
 
     if len(tablets) <= 7:
         return exact_search(
             tablets,
             max_cell_score_limit=max_cell_score_limit,
             tie_break_mode=tie_break_mode,
+            slot_count=slot_count,
         )
 
     rng = random.Random(seed)
@@ -547,6 +604,7 @@ def solve_tablets(
             rng,
             max_cell_score_limit=max_cell_score_limit,
             tie_break_mode=tie_break_mode,
+            slot_count=slot_count,
         )
         candidate = improve_solution(
             initial,
@@ -554,6 +612,7 @@ def solve_tablets(
             local_search_seconds,
             max_cell_score_limit=max_cell_score_limit,
             tie_break_mode=tie_break_mode,
+            slot_count=slot_count,
         )
         if better_solution(candidate, best, tie_break_mode, max_cell_score_limit):
             best = candidate
@@ -603,6 +662,7 @@ def solution_to_dict(solution: Solution) -> Dict[str, object]:
         "max_cell_score": solution.max_cell_score,
         "unlock_count": solution.unlock_count,
         "dense_priority_signature": list(solution.dense_priority_signature()),
+        "slot_count": solution.slot_count,
         "placements": [
             {
                 "name": placement.tablet.chinese_name,

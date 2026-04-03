@@ -1,5 +1,6 @@
 const state = {
   tablets: [],
+  slotCount: 36,
   board: Array.from({ length: 6 }, () => Array(6).fill(null)),
   lastEvaluation: {
     cell_scores: Array.from({ length: 6 }, () => Array(6).fill(0)),
@@ -30,6 +31,7 @@ const unlockValue = document.getElementById("unlockValue");
 const zoomValue = document.getElementById("zoomValue");
 const zoomInBtn = document.getElementById("zoomInBtn");
 const zoomOutBtn = document.getElementById("zoomOutBtn");
+const expandBagBtn = document.getElementById("expandBagBtn");
 const maxCellInput = document.getElementById("maxCellInput");
 const preferCappedInput = document.getElementById("preferCappedInput");
 const preferGradientInput = document.getElementById("preferGradientInput");
@@ -39,16 +41,49 @@ const solverStatus = document.getElementById("solverStatus");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
 
 let boardScale = 1;
+const slotCountOptions = [36, 38, 40, 42];
 
 function getMaxCellLimit() {
   const parsed = Number.parseInt(maxCellInput.value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 7;
 }
 
+function isValidCell(row, col) {
+  const rows = Math.ceil(state.slotCount / 6);
+  return row >= 0 && row < rows && col >= 0 && col < 6 && row * 6 + col < state.slotCount;
+}
+
+function buildBoard(rows) {
+  return Array.from({ length: rows }, () => Array(6).fill(null));
+}
+
+function normalizeBoardForSlotCount() {
+  const rows = Math.ceil(state.slotCount / 6);
+  const nextBoard = buildBoard(rows);
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < 6; col += 1) {
+      if (isValidCell(row, col)) {
+        nextBoard[row][col] = state.board[row]?.[col] || null;
+      }
+    }
+  }
+  state.board = nextBoard;
+}
+
+function syncExpandBagButton() {
+  expandBagBtn.classList.toggle("active", state.slotCount > 36);
+  if (state.slotCount === 36) {
+    expandBagBtn.textContent = "扩增背包 +2";
+  } else {
+    expandBagBtn.textContent = `扩增背包 已扩至 ${state.slotCount} 格`;
+  }
+}
+
 function getPlacedItems() {
   const placements = [];
-  for (let row = 0; row < 6; row += 1) {
+  for (let row = 0; row < state.board.length; row += 1) {
     for (let col = 0; col < 6; col += 1) {
+      if (!isValidCell(row, col)) continue;
       const cell = state.board[row][col];
       if (cell) {
         placements.push({
@@ -109,6 +144,11 @@ function createBoardCell(row, col) {
   cell.dataset.row = row;
   cell.dataset.col = col;
 
+  if (!isValidCell(row, col)) {
+    cell.classList.add("invalid");
+    return cell;
+  }
+
   cell.addEventListener("dragover", (event) => {
     event.preventDefault();
     cell.classList.add("over");
@@ -135,47 +175,49 @@ function createBoardCell(row, col) {
 
 function renderBoard() {
   board.innerHTML = "";
-  for (let row = 0; row < 6; row += 1) {
+  for (let row = 0; row < state.board.length; row += 1) {
     for (let col = 0; col < 6; col += 1) {
       const cellElement = createBoardCell(row, col);
-      const score = state.lastEvaluation.cell_scores?.[row]?.[col] ?? 0;
-      const scoreEl = document.createElement("span");
-      scoreEl.className = "board-cell-score";
-      if (score > 0) scoreEl.classList.add("positive");
-      else if (score < 0) scoreEl.classList.add("negative");
-      else scoreEl.classList.add("zero");
-      scoreEl.textContent = score > 0 ? `+${score}` : `${score}`;
-      cellElement.appendChild(scoreEl);
+      if (isValidCell(row, col)) {
+        const score = state.lastEvaluation.cell_scores?.[row]?.[col] ?? 0;
+        const scoreEl = document.createElement("span");
+        scoreEl.className = "board-cell-score";
+        if (score > 0) scoreEl.classList.add("positive");
+        else if (score < 0) scoreEl.classList.add("negative");
+        else scoreEl.classList.add("zero");
+        scoreEl.textContent = score > 0 ? `+${score}` : `${score}`;
+        cellElement.appendChild(scoreEl);
 
-      const piece = state.board[row][col];
-      if (piece) {
-        const pieceEl = document.createElement("div");
-        pieceEl.className = "board-piece";
-        pieceEl.draggable = true;
-        pieceEl.addEventListener("dragstart", (event) => {
-          event.dataTransfer.setData(
-            "text/plain",
-            JSON.stringify({ type: "board", fromRow: row, fromCol: col })
-          );
-        });
-        pieceEl.addEventListener("click", () => {
-          piece.rotation = (piece.rotation + 1) % (piece.turnable ? 4 : 1 || 1);
-          renderBoard();
-          updateEvaluation();
-        });
+        const piece = state.board[row][col];
+        if (piece) {
+          const pieceEl = document.createElement("div");
+          pieceEl.className = "board-piece";
+          pieceEl.draggable = true;
+          pieceEl.addEventListener("dragstart", (event) => {
+            event.dataTransfer.setData(
+              "text/plain",
+              JSON.stringify({ type: "board", fromRow: row, fromCol: col })
+            );
+          });
+          pieceEl.addEventListener("click", () => {
+            piece.rotation = (piece.rotation + 1) % (piece.turnable ? 4 : 1 || 1);
+            renderBoard();
+            updateEvaluation();
+          });
 
-        const img = document.createElement("img");
-        img.src = piece.image_url;
-        img.alt = piece.name;
-        img.style.transform = `rotate(${piece.rotation * 90}deg)`;
+          const img = document.createElement("img");
+          img.src = piece.image_url;
+          img.alt = piece.name;
+          img.style.transform = `rotate(${piece.rotation * 90}deg)`;
 
-        const label = document.createElement("span");
-        label.className = "piece-label";
-        label.textContent = piece.name;
+          const label = document.createElement("span");
+          label.className = "piece-label";
+          label.textContent = piece.name;
 
-        pieceEl.appendChild(img);
-        pieceEl.appendChild(label);
-        cellElement.appendChild(pieceEl);
+          pieceEl.appendChild(img);
+          pieceEl.appendChild(label);
+          cellElement.appendChild(pieceEl);
+        }
       }
       board.appendChild(cellElement);
     }
@@ -193,6 +235,7 @@ function applyZoom() {
 function setSolving(isSolving) {
   solveBtn.disabled = isSolving;
   clearBtn.disabled = isSolving;
+  expandBagBtn.disabled = isSolving;
   maxCellInput.disabled = isSolving;
   preferCappedInput.disabled = isSolving;
   preferGradientInput.disabled = isSolving;
@@ -220,7 +263,7 @@ function enforceExclusiveToggles(changed) {
 
 function placeTablet(name, row, col, rotation = 0) {
   const tablet = state.tablets.find((item) => item.name === name);
-  if (!tablet) return;
+  if (!tablet || !isValidCell(row, col)) return;
   state.board[row][col] = {
     name: tablet.name,
     image_url: tablet.image_url,
@@ -233,7 +276,7 @@ function placeTablet(name, row, col, rotation = 0) {
 
 function moveTablet(fromRow, fromCol, toRow, toCol) {
   const piece = state.board[fromRow][fromCol];
-  if (!piece) return;
+  if (!piece || !isValidCell(toRow, toCol)) return;
   state.board[fromRow][fromCol] = null;
   state.board[toRow][toCol] = piece;
   renderBoard();
@@ -279,7 +322,11 @@ async function updateEvaluation() {
   const response = await fetch("/api/evaluate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ placements, max_cell: getMaxCellLimit() }),
+    body: JSON.stringify({
+      placements,
+      max_cell: getMaxCellLimit(),
+      slot_count: state.slotCount,
+    }),
   });
   const data = await response.json();
   state.lastEvaluation = data;
@@ -304,10 +351,13 @@ async function solveCurrentBoard() {
         counts,
         max_cell: getMaxCellLimit(),
         tie_break: getTieBreakMode(),
+        slot_count: state.slotCount,
       }),
     });
     const data = await response.json();
-    state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
+    state.slotCount = data.slot_count || state.slotCount;
+    syncExpandBagButton();
+    state.board = buildBoard(Math.ceil(state.slotCount / 6));
     data.placements.forEach((placement) => {
       const tablet = state.tablets.find((item) => item.name === placement.name);
       state.board[placement.row][placement.col] = {
@@ -324,7 +374,17 @@ async function solveCurrentBoard() {
 }
 
 function clearBoard() {
-  state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
+  state.board = buildBoard(Math.ceil(state.slotCount / 6));
+  updateEvaluation();
+}
+
+function toggleExpandedBag() {
+  const currentIndex = slotCountOptions.indexOf(state.slotCount);
+  const nextIndex = currentIndex === -1 ? 1 : (currentIndex + 1) % slotCountOptions.length;
+  state.slotCount = slotCountOptions[nextIndex];
+  syncExpandBagButton();
+  normalizeBoardForSlotCount();
+  renderBoard();
   updateEvaluation();
 }
 
@@ -334,6 +394,7 @@ async function init() {
   tierFilter.addEventListener("change", renderTabletPool);
   solveBtn.addEventListener("click", solveCurrentBoard);
   clearBtn.addEventListener("click", clearBoard);
+  expandBagBtn.addEventListener("click", toggleExpandedBag);
   maxCellInput.addEventListener("change", updateEvaluation);
   preferCappedInput.addEventListener("change", () => enforceExclusiveToggles("capped"));
   preferGradientInput.addEventListener("change", () => enforceExclusiveToggles("gradient"));
@@ -346,6 +407,8 @@ async function init() {
     applyZoom();
   });
   renderTabletPool();
+  normalizeBoardForSlotCount();
+  syncExpandBagButton();
   renderBoard();
   applyZoom();
   updateEvaluation();

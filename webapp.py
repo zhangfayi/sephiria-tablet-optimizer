@@ -67,13 +67,18 @@ class AppHandler(SimpleHTTPRequestHandler):
                 local_search_seconds=float(data.get("seconds", 0.15)),
                 max_cell_score_limit=int(data.get("max_cell", 7)),
                 tie_break_mode=str(data.get("tie_break", "default")),
+                slot_count=int(data.get("slot_count", 36)),
             )
             self.send_json(solution_to_dict(solution))
             return
 
         if parsed.path == "/api/evaluate":
             placements = placements_from_payload(data.get("placements", []))
-            solution = evaluate(placements, max_cell_score_limit=int(data.get("max_cell", 7)))
+            solution = evaluate(
+                placements,
+                max_cell_score_limit=int(data.get("max_cell", 7)),
+                slot_count=int(data.get("slot_count", 36)),
+            )
             self.send_json(solution_to_dict(solution))
             return
 
