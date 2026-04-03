@@ -1,0 +1,5 @@
+# This project currently uses only Python standard library modules.
+# There are no third-party pip dependencies at the moment.
+#
+# Runtime requirement:
+# Python >= 3.10

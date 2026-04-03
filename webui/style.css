@@ -158,6 +158,13 @@ h3 {
   align-items: center;
 }
 
+.primary[disabled],
+.ghost[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .cap-input {
   display: flex;
   align-items: center;
@@ -176,6 +183,41 @@ h3 {
   color: var(--ink);
   font: inherit;
   outline: none;
+}
+
+.solver-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(166, 90, 42, 0.18);
+  background: rgba(255, 248, 239, 0.92);
+  color: var(--muted);
+}
+
+.solver-status[hidden] {
+  display: none !important;
+}
+
+.solver-status strong {
+  display: block;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.solver-status p {
+  margin: 0;
+}
+
+.solver-status__spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(166, 90, 42, 0.18);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
 }
 
 button {
@@ -386,6 +428,12 @@ button {
 .score-cell.negative {
   color: var(--bad);
   font-weight: 700;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 1100px) {

@@ -316,6 +316,78 @@
 备注：
 - 本次只改文件，不自动运行代码
 
+### 2026-04-03 求解中提示
+
+用户希望前端在自动求解时有明确提示。
+
+本次调整：
+- 在页面主区域新增“求解中”状态条
+- 自动求解期间显示提示文案和旋转指示器
+- 求解按钮、清空按钮、单格上限输入框在求解期间会临时禁用
+- 求解完成后自动恢复
+
+涉及文件：
+- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `/Users/zfy/leetcode/sephiria/webui/app.js`
+
+备注：
+- 本次只改文件，不自动运行代码
+
+### 2026-04-03 求解提示默认隐藏修复
+
+问题现象：
+- 页面刚打开，还没有开始求解时，“求解中”提示已经一直显示
+
+原因：
+- `index.html` 中状态条带有 `hidden`
+- 但 `style.css` 里的 `.solver-status { display: flex; }` 覆盖了浏览器默认的隐藏表现
+
+修复：
+- 新增 `.solver-status[hidden] { display: none !important; }`
+
+备注：
+- 本次只改文件，不自动运行代码
+
+### 2026-04-02 服务端部署参数化
+
+用户计划将项目迁移到服务器 `/home/admin`。
+
+本次调整：
+- 将 `/Users/zfy/leetcode/sephiria/webapp.py` 默认监听地址从 `127.0.0.1` 改为 `0.0.0.0`
+- 新增命令行参数：
+  - `--host`
+  - `--port`
+
+目的：
+- 便于在服务器上直接启动并从外部访问
+- 启动时不需要再去改源码里的监听地址
+
+示例：
+- `python3 webapp.py`
+- `python3 webapp.py --host 0.0.0.0 --port 8000`
+
+备注：
+- 本次只改文件，不自动运行代码
+
+### 2026-04-02 requirements 文件补充
+
+用户在服务器环境部署时，希望补一份 `requirements.txt`。
+
+本次调整：
+- 新增 `/Users/zfy/leetcode/sephiria/requirements.txt`
+
+当前结论：
+- 项目目前没有第三方 pip 依赖
+- 但运行时需要 `Python >= 3.10`
+
+原因：
+- 当前代码使用了较新的 Python 类型标注与语法特性
+- 服务器上的 `Python 3.6.8` 不能直接运行当前项目
+
+备注：
+- 本次只改文件，不自动运行代码
+
 ### 2026-04-02 覆盖增幅纳入评价
 
 用户补充：

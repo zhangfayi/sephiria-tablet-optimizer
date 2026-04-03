@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -89,11 +90,15 @@ class AppHandler(SimpleHTTPRequestHandler):
         return
 
 
-def run(host: str = "127.0.0.1", port: int = 8000) -> None:
+def run(host: str = "0.0.0.0", port: int = 8000) -> None:
     server = ThreadingHTTPServer((host, port), AppHandler)
     print(f"Open http://{host}:{port}")
     server.serve_forever()
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description="Sephiria 石板编排台 Web 服务")
+    parser.add_argument("--host", default="0.0.0.0", help="监听地址，默认 0.0.0.0")
+    parser.add_argument("--port", type=int, default=8000, help="监听端口，默认 8000")
+    args = parser.parse_args()
+    run(host=args.host, port=args.port)

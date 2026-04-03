@@ -30,6 +30,7 @@ const zoomOutBtn = document.getElementById("zoomOutBtn");
 const maxCellInput = document.getElementById("maxCellInput");
 const solveBtn = document.getElementById("solveBtn");
 const clearBtn = document.getElementById("clearBtn");
+const solverStatus = document.getElementById("solverStatus");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
 
 let boardScale = 1;
@@ -175,6 +176,17 @@ function applyZoom() {
   boardWrap.scrollTop = 0;
 }
 
+function setSolving(isSolving) {
+  solveBtn.disabled = isSolving;
+  clearBtn.disabled = isSolving;
+  maxCellInput.disabled = isSolving;
+  if (isSolving) {
+    solverStatus.hidden = false;
+  } else {
+    solverStatus.hidden = true;
+  }
+}
+
 function placeTablet(name, row, col, rotation = 0) {
   const tablet = state.tablets.find((item) => item.name === name);
   if (!tablet) return;
@@ -273,24 +285,29 @@ async function updateEvaluation() {
 
 async function solveCurrentBoard() {
   const counts = countPlacedItems();
-  const response = await fetch("/api/solve", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ counts, max_cell: getMaxCellLimit() }),
-  });
-  const data = await response.json();
-  state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
-  data.placements.forEach((placement) => {
-    const tablet = state.tablets.find((item) => item.name === placement.name);
-    state.board[placement.row][placement.col] = {
-      name: placement.name,
-      image_url: tablet?.image_url || placement.image_url,
-      turnable: tablet?.turnable || false,
-      rotation: placement.rotation,
-    };
-  });
-  renderBoard();
-  await updateEvaluation();
+  setSolving(true);
+  try {
+    const response = await fetch("/api/solve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ counts, max_cell: getMaxCellLimit() }),
+    });
+    const data = await response.json();
+    state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
+    data.placements.forEach((placement) => {
+      const tablet = state.tablets.find((item) => item.name === placement.name);
+      state.board[placement.row][placement.col] = {
+        name: placement.name,
+        image_url: tablet?.image_url || placement.image_url,
+        turnable: tablet?.turnable || false,
+        rotation: placement.rotation,
+      };
+    });
+    renderBoard();
+    await updateEvaluation();
+  } finally {
+    setSolving(false);
+  }
 }
 
 function clearBoard() {
