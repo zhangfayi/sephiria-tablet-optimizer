@@ -53,6 +53,49 @@ class Solution:
             rows.append(" ".join(parts))
         return "\n".join(rows)
 
+    def dense_priority_signature(self) -> Tuple[int, ...]:
+        occupied = {(p.row, p.col) for p in self.placements}
+        values: List[int] = []
+        for r in range(GRID_SIZE):
+            for c in range(GRID_SIZE):
+                if (r, c) in occupied:
+                    continue
+                if self.cell_scores[r][c] > 0:
+                    values.append(self.cell_scores[r][c])
+        values.sort(reverse=True)
+        return tuple(values)
+
+    def capped_cells_signature(self, max_cell_score_limit: int) -> Tuple[int, int, int]:
+        occupied = {(p.row, p.col) for p in self.placements}
+        maxed = 0
+        positive_cells = 0
+        total_positive = 0
+        for r in range(GRID_SIZE):
+            for c in range(GRID_SIZE):
+                if (r, c) in occupied:
+                    continue
+                value = self.cell_scores[r][c]
+                if value > 0:
+                    positive_cells += 1
+                    total_positive += value
+                    if value == max_cell_score_limit:
+                        maxed += 1
+        return (maxed, positive_cells, total_positive)
+
+    def gradient_histogram_signature(self, max_cell_score_limit: int) -> Tuple[int, ...]:
+        occupied = {(p.row, p.col) for p in self.placements}
+        counts = [0 for _ in range(max_cell_score_limit)]
+        for r in range(GRID_SIZE):
+            for c in range(GRID_SIZE):
+                if (r, c) in occupied:
+                    continue
+                value = self.cell_scores[r][c]
+                if value > 0:
+                    bucket = min(value, max_cell_score_limit) - 1
+                    counts[bucket] += 1
+        counts.reverse()
+        return tuple(counts)
+
 
 def offset_to_coord(offset: int) -> Tuple[int, int]:
     dy = offset // GRID_SIZE
@@ -156,16 +199,21 @@ def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAUL
                 if 0 <= target_row < GRID_SIZE and 0 <= target_col < GRID_SIZE:
                     if value == "UNLOCK":
                         unlock_count += 1
-                    elif isinstance(value, int) and (target_row, target_col) not in occupied:
+                    elif isinstance(value, int):
                         scores[target_row][target_col] += value
             elif isinstance(key, str) and key in SPECIAL_KEYS:
                 targets = list(line_cells(key, placement.row, placement.col))
                 if value == "UNLOCK":
-                    unlock_count += len(targets)
+                    unlock_count += sum(
+                        1
+                        for target_row, target_col in targets
+                        if (target_row, target_col) != (placement.row, placement.col)
+                    )
                 elif isinstance(value, int):
                     for target_row, target_col in targets:
-                        if (target_row, target_col) not in occupied:
-                            scores[target_row][target_col] += value
+                        if (target_row, target_col) == (placement.row, placement.col):
+                            continue
+                        scores[target_row][target_col] += value
 
     total_score = 0
     positive_score = 0
@@ -198,9 +246,52 @@ def evaluate(placements: Sequence[Placement], max_cell_score_limit: int = DEFAUL
     )
 
 
-def better_solution(candidate: Solution, current: Optional[Solution]) -> bool:
+def better_solution(
+    candidate: Solution,
+    current: Optional[Solution],
+    tie_break_mode: str = "default",
+    max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+) -> bool:
     if current is None:
         return True
+    if tie_break_mode == "capped_cells":
+        return (
+            candidate.score,
+            candidate.capped_cells_signature(max_cell_score_limit),
+            candidate.max_cell_score,
+            -candidate.covered_bonus,
+            candidate.raw_score,
+            candidate.positive_score,
+            candidate.unlock_count,
+        ) > (
+            current.score,
+            current.capped_cells_signature(max_cell_score_limit),
+            current.max_cell_score,
+            -current.covered_bonus,
+            current.raw_score,
+            current.positive_score,
+            current.unlock_count,
+        )
+    if tie_break_mode == "high_distribution":
+        return (
+            candidate.score,
+            candidate.gradient_histogram_signature(max_cell_score_limit),
+            candidate.max_cell_score,
+            candidate.dense_priority_signature(),
+            -candidate.covered_bonus,
+            candidate.raw_score,
+            candidate.positive_score,
+            candidate.unlock_count,
+        ) > (
+            current.score,
+            current.gradient_histogram_signature(max_cell_score_limit),
+            current.max_cell_score,
+            current.dense_priority_signature(),
+            -current.covered_bonus,
+            current.raw_score,
+            current.positive_score,
+            current.unlock_count,
+        )
     return (
         candidate.score,
         candidate.max_cell_score,
@@ -273,6 +364,7 @@ def greedy_initial_solution(
     tablets: Sequence[Tablet],
     rng: random.Random,
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+    tie_break_mode: str = "default",
 ) -> Solution:
     placements: List[Placement] = []
     occupied = set()
@@ -295,7 +387,7 @@ def greedy_initial_solution(
                 for rotation in candidate_rotations(tablet):
                     candidate = Placement(tablet, row, col, rotation)
                     solution = evaluate([*placements, candidate], max_cell_score_limit=max_cell_score_limit)
-                    if better_solution(solution, best_solution):
+                    if better_solution(solution, best_solution, tie_break_mode, max_cell_score_limit):
                         best_solution = solution
                         best_candidate = candidate
 
@@ -313,6 +405,7 @@ def improve_solution(
     rng: random.Random,
     time_limit: float,
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+    tie_break_mode: str = "default",
 ) -> Solution:
     best = initial
     current = initial
@@ -336,14 +429,14 @@ def improve_solution(
                     for rotation in candidate_rotations(placement.tablet):
                         candidate_placement = Placement(placement.tablet, row, col, rotation)
                         candidate_solution = evaluate([*others, candidate_placement], max_cell_score_limit=max_cell_score_limit)
-                        if better_solution(candidate_solution, local_best):
+                        if better_solution(candidate_solution, local_best, tie_break_mode, max_cell_score_limit):
                             local_best = candidate_solution
                             local_best_placement = candidate_placement
 
-            if better_solution(local_best, current):
+            if better_solution(local_best, current, tie_break_mode, max_cell_score_limit):
                 new_placements = others + [local_best_placement]
                 current = evaluate(new_placements, max_cell_score_limit=max_cell_score_limit)
-                if better_solution(current, best):
+                if better_solution(current, best, tie_break_mode, max_cell_score_limit):
                     best = current
                 improved = True
                 break
@@ -370,6 +463,7 @@ def upper_bound(placed: Sequence[Placement], remaining: Sequence[Tablet]) -> int
 def exact_search(
     tablets: Sequence[Tablet],
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+    tie_break_mode: str = "default",
 ) -> Solution:
     ordered = sorted(
         tablets,
@@ -391,7 +485,7 @@ def exact_search(
         nonlocal best
         if index == len(ordered):
             solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit)
-            if better_solution(solution, best):
+            if better_solution(solution, best, tie_break_mode, max_cell_score_limit):
                 best = solution
             return
 
@@ -430,6 +524,7 @@ def solve_tablets(
     restarts: int = 24,
     local_search_seconds: float = 0.15,
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+    tie_break_mode: str = "default",
 ) -> Solution:
     tablets = expand_counts(tablet_counts)
     if not tablets:
@@ -438,19 +533,29 @@ def solve_tablets(
         raise ValueError("石板总数不能超过 36")
 
     if len(tablets) <= 7:
-        return exact_search(tablets, max_cell_score_limit=max_cell_score_limit)
+        return exact_search(
+            tablets,
+            max_cell_score_limit=max_cell_score_limit,
+            tie_break_mode=tie_break_mode,
+        )
 
     rng = random.Random(seed)
     best: Optional[Solution] = None
     for _ in range(restarts):
-        initial = greedy_initial_solution(tablets, rng, max_cell_score_limit=max_cell_score_limit)
+        initial = greedy_initial_solution(
+            tablets,
+            rng,
+            max_cell_score_limit=max_cell_score_limit,
+            tie_break_mode=tie_break_mode,
+        )
         candidate = improve_solution(
             initial,
             rng,
             local_search_seconds,
             max_cell_score_limit=max_cell_score_limit,
+            tie_break_mode=tie_break_mode,
         )
-        if better_solution(candidate, best):
+        if better_solution(candidate, best, tie_break_mode, max_cell_score_limit):
             best = candidate
 
     if best is None:
@@ -497,6 +602,7 @@ def solution_to_dict(solution: Solution) -> Dict[str, object]:
         "covered_bonus": solution.covered_bonus,
         "max_cell_score": solution.max_cell_score,
         "unlock_count": solution.unlock_count,
+        "dense_priority_signature": list(solution.dense_priority_signature()),
         "placements": [
             {
                 "name": placement.tablet.chinese_name,
@@ -519,6 +625,12 @@ def main() -> None:
     parser.add_argument("--restarts", type=int, default=24, help="启发式重启次数")
     parser.add_argument("--seconds", type=float, default=0.15, help="每次局部搜索秒数")
     parser.add_argument("--max-cell", type=int, default=DEFAULT_MAX_CELL_SCORE, help="单格增幅上限")
+    parser.add_argument(
+        "--tie-break",
+        choices=["default", "capped_cells", "high_distribution"],
+        default="default",
+        help="同分时的偏好策略",
+    )
     args = parser.parse_args()
 
     counts = parse_counts(args.tablets)
@@ -528,6 +640,7 @@ def main() -> None:
         restarts=args.restarts,
         local_search_seconds=args.seconds,
         max_cell_score_limit=args.max_cell,
+        tie_break_mode=args.tie_break,
     )
 
     print(f"总分: {solution.score}")

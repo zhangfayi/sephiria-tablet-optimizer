@@ -66,6 +66,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 restarts=int(data.get("restarts", 24)),
                 local_search_seconds=float(data.get("seconds", 0.15)),
                 max_cell_score_limit=int(data.get("max_cell", 7)),
+                tie_break_mode=str(data.get("tie_break", "default")),
             )
             self.send_json(solution_to_dict(solution))
             return

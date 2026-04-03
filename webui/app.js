@@ -1,6 +1,10 @@
 const state = {
   tablets: [],
   board: Array.from({ length: 6 }, () => Array(6).fill(null)),
+  lastEvaluation: {
+    cell_scores: Array.from({ length: 6 }, () => Array(6).fill(0)),
+    placements: [],
+  },
 };
 
 const tierLabelMap = {
@@ -17,7 +21,6 @@ const board = document.getElementById("board");
 const boardWrap = document.querySelector(".board-wrap");
 const countsPanel = document.getElementById("countsPanel");
 const placementsPanel = document.getElementById("placementsPanel");
-const scoreGrid = document.getElementById("scoreGrid");
 const scoreValue = document.getElementById("scoreValue");
 const positiveValue = document.getElementById("positiveValue");
 const rawValue = document.getElementById("rawValue");
@@ -28,6 +31,8 @@ const zoomValue = document.getElementById("zoomValue");
 const zoomInBtn = document.getElementById("zoomInBtn");
 const zoomOutBtn = document.getElementById("zoomOutBtn");
 const maxCellInput = document.getElementById("maxCellInput");
+const preferCappedInput = document.getElementById("preferCappedInput");
+const preferGradientInput = document.getElementById("preferGradientInput");
 const solveBtn = document.getElementById("solveBtn");
 const clearBtn = document.getElementById("clearBtn");
 const solverStatus = document.getElementById("solverStatus");
@@ -133,6 +138,15 @@ function renderBoard() {
   for (let row = 0; row < 6; row += 1) {
     for (let col = 0; col < 6; col += 1) {
       const cellElement = createBoardCell(row, col);
+      const score = state.lastEvaluation.cell_scores?.[row]?.[col] ?? 0;
+      const scoreEl = document.createElement("span");
+      scoreEl.className = "board-cell-score";
+      if (score > 0) scoreEl.classList.add("positive");
+      else if (score < 0) scoreEl.classList.add("negative");
+      else scoreEl.classList.add("zero");
+      scoreEl.textContent = score > 0 ? `+${score}` : `${score}`;
+      cellElement.appendChild(scoreEl);
+
       const piece = state.board[row][col];
       if (piece) {
         const pieceEl = document.createElement("div");
@@ -180,10 +194,27 @@ function setSolving(isSolving) {
   solveBtn.disabled = isSolving;
   clearBtn.disabled = isSolving;
   maxCellInput.disabled = isSolving;
+  preferCappedInput.disabled = isSolving;
+  preferGradientInput.disabled = isSolving;
   if (isSolving) {
     solverStatus.hidden = false;
   } else {
     solverStatus.hidden = true;
+  }
+}
+
+function getTieBreakMode() {
+  if (preferCappedInput.checked) return "capped_cells";
+  if (preferGradientInput.checked) return "high_distribution";
+  return "default";
+}
+
+function enforceExclusiveToggles(changed) {
+  if (changed === "capped" && preferCappedInput.checked) {
+    preferGradientInput.checked = false;
+  }
+  if (changed === "gradient" && preferGradientInput.checked) {
+    preferCappedInput.checked = false;
   }
 }
 
@@ -242,28 +273,6 @@ function renderPlacements(placements) {
     });
 }
 
-function renderScoreGrid(cellScores, placements) {
-  scoreGrid.innerHTML = "";
-  const occupied = new Set(placements.map((item) => `${item.row},${item.col}`));
-  for (let row = 0; row < 6; row += 1) {
-    for (let col = 0; col < 6; col += 1) {
-      const cell = document.createElement("div");
-      cell.className = "score-cell";
-      const key = `${row},${col}`;
-      if (occupied.has(key)) {
-        cell.classList.add("occupied");
-        cell.textContent = "XX";
-      } else {
-        const score = cellScores[row][col];
-        cell.textContent = score;
-        if (score > 0) cell.classList.add("positive");
-        if (score < 0) cell.classList.add("negative");
-      }
-      scoreGrid.appendChild(cell);
-    }
-  }
-}
-
 async function updateEvaluation() {
   renderCounts();
   const placements = getPlacedItems();
@@ -273,13 +282,14 @@ async function updateEvaluation() {
     body: JSON.stringify({ placements, max_cell: getMaxCellLimit() }),
   });
   const data = await response.json();
+  state.lastEvaluation = data;
   scoreValue.textContent = data.score;
   positiveValue.textContent = data.positive_score;
   rawValue.textContent = data.raw_score;
   maxCellValue.textContent = data.max_cell_score;
   coveredValue.textContent = data.covered_bonus;
   unlockValue.textContent = data.unlock_count;
-  renderScoreGrid(data.cell_scores, data.placements);
+  renderBoard();
   renderPlacements(data.placements);
 }
 
@@ -290,7 +300,11 @@ async function solveCurrentBoard() {
     const response = await fetch("/api/solve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ counts, max_cell: getMaxCellLimit() }),
+      body: JSON.stringify({
+        counts,
+        max_cell: getMaxCellLimit(),
+        tie_break: getTieBreakMode(),
+      }),
     });
     const data = await response.json();
     state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
@@ -303,7 +317,6 @@ async function solveCurrentBoard() {
         rotation: placement.rotation,
       };
     });
-    renderBoard();
     await updateEvaluation();
   } finally {
     setSolving(false);
@@ -312,7 +325,6 @@ async function solveCurrentBoard() {
 
 function clearBoard() {
   state.board = Array.from({ length: 6 }, () => Array(6).fill(null));
-  renderBoard();
   updateEvaluation();
 }
 
@@ -323,6 +335,8 @@ async function init() {
   solveBtn.addEventListener("click", solveCurrentBoard);
   clearBtn.addEventListener("click", clearBoard);
   maxCellInput.addEventListener("change", updateEvaluation);
+  preferCappedInput.addEventListener("change", () => enforceExclusiveToggles("capped"));
+  preferGradientInput.addEventListener("change", () => enforceExclusiveToggles("gradient"));
   zoomInBtn.addEventListener("click", () => {
     boardScale += 0.1;
     applyZoom();

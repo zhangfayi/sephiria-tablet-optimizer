@@ -32,17 +32,25 @@
       </aside>
 
       <main class="workspace">
-        <section class="hero-strip">
-          <div>
-            <p class="eyebrow">Interactive Planner</p>
-            <h2>把石板像拼图一样摆出来</h2>
-          </div>
-          <div class="action-row">
+        <section class="control-strip">
+          <div class="control-group">
             <label class="cap-input">
               <span>单格上限</span>
               <input id="maxCellInput" type="number" min="1" value="7" />
             </label>
-            <button id="solveBtn" class="primary">自动求解当前石板组合</button>
+          </div>
+          <div class="control-group">
+            <label class="toggle-input">
+              <input id="preferCappedInput" type="checkbox" />
+              <span>高分优先</span>
+            </label>
+            <label class="toggle-input">
+              <input id="preferGradientInput" type="checkbox" />
+              <span>梯度优先</span>
+            </label>
+          </div>
+          <div class="control-group control-group--actions">
+            <button id="solveBtn" class="primary">自动求解</button>
             <button id="clearBtn" class="ghost">清空棋盘</button>
           </div>
         </section>
@@ -86,11 +94,6 @@
             <div class="panel">
               <h3>当前石板组合</h3>
               <div id="countsPanel" class="counts-panel"></div>
-            </div>
-
-            <div class="panel">
-              <h3>每格增幅</h3>
-              <div id="scoreGrid" class="score-grid"></div>
             </div>
 
             <div class="panel">
