@@ -267,6 +267,15 @@ button {
   color: var(--accent);
 }
 
+.ghost-danger {
+  border-color: rgba(157, 61, 52, 0.18);
+  color: var(--bad);
+}
+
+.ghost-danger:hover {
+  background: rgba(157, 61, 52, 0.08);
+}
+
 .primary:hover,
 .ghost:hover {
   transform: translateY(-1px);

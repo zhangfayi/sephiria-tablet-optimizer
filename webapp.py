@@ -5,15 +5,39 @@ import json
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Event, Lock
 from urllib.parse import unquote, urlparse
 
 from tablet_catalog import TABLETS
-from tablet_solver import evaluate, placements_from_payload, solution_to_dict, solve_tablets
+from tablet_solver import SolveCancelled, evaluate, placements_from_payload, solution_to_dict, solve_tablets
 
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "webui"
 IMAGE_DIR = BASE_DIR / "tablets_images_cn"
+SOLVE_CANCEL_EVENTS: dict[str, Event] = {}
+SOLVE_CANCEL_LOCK = Lock()
+
+
+def register_solve(solve_id: str) -> Event:
+    event = Event()
+    with SOLVE_CANCEL_LOCK:
+        SOLVE_CANCEL_EVENTS[solve_id] = event
+    return event
+
+
+def cancel_solve(solve_id: str) -> bool:
+    with SOLVE_CANCEL_LOCK:
+        event = SOLVE_CANCEL_EVENTS.get(solve_id)
+    if event is None:
+        return False
+    event.set()
+    return True
+
+
+def unregister_solve(solve_id: str) -> None:
+    with SOLVE_CANCEL_LOCK:
+        SOLVE_CANCEL_EVENTS.pop(solve_id, None)
 
 
 def tablet_payload() -> list[dict[str, object]]:
@@ -58,17 +82,33 @@ class AppHandler(SimpleHTTPRequestHandler):
         raw_body = self.rfile.read(length) if length else b"{}"
         data = json.loads(raw_body.decode("utf-8"))
 
+        if parsed.path == "/api/cancel":
+            solve_id = str(data.get("solve_id", "")).strip()
+            cancelled = cancel_solve(solve_id) if solve_id else False
+            self.send_json({"ok": True, "cancelled": cancelled, "solve_id": solve_id})
+            return
+
         if parsed.path == "/api/solve":
             counts = {str(k): int(v) for k, v in data.get("counts", {}).items()}
-            solution = solve_tablets(
-                counts,
-                seed=int(data.get("seed", 42)),
-                restarts=int(data.get("restarts", 24)),
-                local_search_seconds=float(data.get("seconds", 0.15)),
-                max_cell_score_limit=int(data.get("max_cell", 7)),
-                tie_break_mode=str(data.get("tie_break", "default")),
-                slot_count=int(data.get("slot_count", 36)),
-            )
+            solve_id = str(data.get("solve_id", "")).strip()
+            cancel_event = register_solve(solve_id) if solve_id else Event()
+            try:
+                solution = solve_tablets(
+                    counts,
+                    seed=int(data.get("seed", 42)),
+                    restarts=int(data.get("restarts", 24)),
+                    local_search_seconds=float(data.get("seconds", 0.15)),
+                    max_cell_score_limit=int(data.get("max_cell", 7)),
+                    tie_break_mode=str(data.get("tie_break", "default")),
+                    slot_count=int(data.get("slot_count", 36)),
+                    cancel_event=cancel_event,
+                )
+            except SolveCancelled:
+                self.send_json({"cancelled": True, "solve_id": solve_id})
+                return
+            finally:
+                if solve_id:
+                    unregister_solve(solve_id)
             self.send_json(solution_to_dict(solution))
             return
 

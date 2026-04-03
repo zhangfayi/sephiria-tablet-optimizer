@@ -52,6 +52,7 @@
           </div>
           <div class="control-group control-group--actions">
             <button id="solveBtn" class="primary">自动求解</button>
+            <button id="stopBtn" class="ghost ghost-danger" type="button" disabled>停止求解</button>
             <button id="clearBtn" class="ghost">清空棋盘</button>
           </div>
         </section>
@@ -59,8 +60,8 @@
         <div id="solverStatus" class="solver-status" hidden>
           <div class="solver-status__spinner"></div>
           <div>
-            <strong>求解中</strong>
-            <p>正在搜索当前石板组合的更优摆法，请稍等。</p>
+            <strong id="solverStatusTitle">求解中</strong>
+            <p id="solverStatusText">正在搜索当前石板组合的更优摆法，请稍等。</p>
           </div>
         </div>
 

@@ -36,11 +36,16 @@ const maxCellInput = document.getElementById("maxCellInput");
 const preferCappedInput = document.getElementById("preferCappedInput");
 const preferGradientInput = document.getElementById("preferGradientInput");
 const solveBtn = document.getElementById("solveBtn");
+const stopBtn = document.getElementById("stopBtn");
 const clearBtn = document.getElementById("clearBtn");
 const solverStatus = document.getElementById("solverStatus");
+const solverStatusTitle = document.getElementById("solverStatusTitle");
+const solverStatusText = document.getElementById("solverStatusText");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
 
 let boardScale = 1;
+let currentSolveController = null;
+let currentSolveId = null;
 const slotCountOptions = [36, 38, 40, 42];
 
 function getMaxCellLimit() {
@@ -234,6 +239,7 @@ function applyZoom() {
 
 function setSolving(isSolving) {
   solveBtn.disabled = isSolving;
+  stopBtn.disabled = !isSolving;
   clearBtn.disabled = isSolving;
   expandBagBtn.disabled = isSolving;
   maxCellInput.disabled = isSolving;
@@ -244,6 +250,11 @@ function setSolving(isSolving) {
   } else {
     solverStatus.hidden = true;
   }
+}
+
+function setSolverStatus(title, text) {
+  solverStatusTitle.textContent = title;
+  solverStatusText.textContent = text;
 }
 
 function getTieBreakMode() {
@@ -342,19 +353,27 @@ async function updateEvaluation() {
 
 async function solveCurrentBoard() {
   const counts = countPlacedItems();
+  currentSolveController = new AbortController();
+  currentSolveId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  setSolverStatus("求解中", "正在搜索当前石板组合的更优摆法，请稍等。");
   setSolving(true);
   try {
     const response = await fetch("/api/solve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: currentSolveController.signal,
       body: JSON.stringify({
         counts,
         max_cell: getMaxCellLimit(),
         tie_break: getTieBreakMode(),
         slot_count: state.slotCount,
+        solve_id: currentSolveId,
       }),
     });
     const data = await response.json();
+    if (data.cancelled) {
+      return;
+    }
     state.slotCount = data.slot_count || state.slotCount;
     syncExpandBagButton();
     state.board = buildBoard(Math.ceil(state.slotCount / 6));
@@ -368,8 +387,35 @@ async function solveCurrentBoard() {
       };
     });
     await updateEvaluation();
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      throw error;
+    }
   } finally {
+    currentSolveController = null;
+    currentSolveId = null;
+    setSolverStatus("求解中", "正在搜索当前石板组合的更优摆法，请稍等。");
     setSolving(false);
+  }
+}
+
+async function stopCurrentSolve() {
+  if (!currentSolveId) return;
+  setSolverStatus("正在停止", "已发送中断请求，当前求解会尽快停止。");
+  stopBtn.disabled = true;
+  const solveId = currentSolveId;
+  try {
+    await fetch("/api/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ solve_id: solveId }),
+    });
+  } catch (error) {
+    console.error("取消求解请求失败", error);
+  } finally {
+    if (currentSolveController) {
+      currentSolveController.abort();
+    }
   }
 }
 
@@ -393,6 +439,7 @@ async function init() {
   searchInput.addEventListener("input", renderTabletPool);
   tierFilter.addEventListener("change", renderTabletPool);
   solveBtn.addEventListener("click", solveCurrentBoard);
+  stopBtn.addEventListener("click", stopCurrentSolve);
   clearBtn.addEventListener("click", clearBoard);
   expandBagBtn.addEventListener("click", toggleExpandedBag);
   maxCellInput.addEventListener("change", updateEvaluation);

@@ -4,6 +4,7 @@ import argparse
 import random
 import time
 from dataclasses import dataclass
+from threading import Event
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from tablet_catalog import Tablet, get_tablet
@@ -14,6 +15,10 @@ BASE_SLOT_COUNT = 36
 EXPANDED_SLOT_COUNT = 38
 DEFAULT_MAX_CELL_SCORE = 7
 SPECIAL_KEYS = {"ROW", "COL", "SLASH", "BACK_SLASH", "TOP", "BOTTOM", "LEFT", "RIGHT"}
+
+
+class SolveCancelled(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -71,11 +76,13 @@ class Solution:
         values.sort(reverse=True)
         return tuple(values)
 
-    def capped_cells_signature(self, max_cell_score_limit: int) -> Tuple[int, int, int]:
+    def high_score_band_signature(self, max_cell_score_limit: int) -> Tuple[int, int, int, int]:
         occupied = {(p.row, p.col) for p in self.placements}
-        maxed = 0
+        high_band_cells = 0
         positive_cells = 0
         total_positive = 0
+        high_band_total = 0
+        high_band_floor = min(3, max_cell_score_limit)
         for r, c in valid_positions(self.slot_count):
             if (r, c) in occupied:
                 continue
@@ -83,9 +90,10 @@ class Solution:
             if value > 0:
                 positive_cells += 1
                 total_positive += value
-                if value == max_cell_score_limit:
-                    maxed += 1
-        return (maxed, positive_cells, total_positive)
+                if value >= high_band_floor:
+                    high_band_cells += 1
+                    high_band_total += value
+        return (high_band_cells, high_band_total, positive_cells, total_positive)
 
     def gradient_histogram_signature(self, max_cell_score_limit: int) -> Tuple[int, ...]:
         occupied = {(p.row, p.col) for p in self.placements}
@@ -99,6 +107,11 @@ class Solution:
                 counts[bucket] += 1
         counts.reverse()
         return tuple(counts)
+
+
+def ensure_not_cancelled(cancel_event: Optional[Event]) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise SolveCancelled("求解已中断")
 
 
 def grid_height(slot_count: int) -> int:
@@ -294,7 +307,7 @@ def better_solution(
     if tie_break_mode == "capped_cells":
         return (
             candidate.score,
-            candidate.capped_cells_signature(max_cell_score_limit),
+            candidate.high_score_band_signature(max_cell_score_limit),
             candidate.max_cell_score,
             -candidate.covered_bonus,
             candidate.raw_score,
@@ -302,7 +315,7 @@ def better_solution(
             candidate.unlock_count,
         ) > (
             current.score,
-            current.capped_cells_signature(max_cell_score_limit),
+            current.high_score_band_signature(max_cell_score_limit),
             current.max_cell_score,
             -current.covered_bonus,
             current.raw_score,
@@ -313,8 +326,8 @@ def better_solution(
         return (
             candidate.score,
             candidate.gradient_histogram_signature(max_cell_score_limit),
-            candidate.max_cell_score,
             candidate.dense_priority_signature(),
+            candidate.max_cell_score,
             -candidate.covered_bonus,
             candidate.raw_score,
             candidate.positive_score,
@@ -322,8 +335,8 @@ def better_solution(
         ) > (
             current.score,
             current.gradient_histogram_signature(max_cell_score_limit),
-            current.max_cell_score,
             current.dense_priority_signature(),
+            current.max_cell_score,
             -current.covered_bonus,
             current.raw_score,
             current.positive_score,
@@ -364,7 +377,10 @@ def placement_allowed(tablet: Tablet, row: int, col: int, slot_count: int) -> bo
     if not is_valid_cell(row, col, slot_count):
         return False
     if tablet.constraint == "last_row":
-        return row == grid_height(slot_count) - 1
+        for check_row in range(row + 1, grid_height(slot_count)):
+            if is_valid_cell(check_row, col, slot_count):
+                return False
+        return True
     if tablet.constraint == "first_row":
         return row == 0
     if tablet.constraint == "first_or_last_col":
@@ -405,11 +421,13 @@ def greedy_initial_solution(
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
+    cancel_event: Optional[Event] = None,
 ) -> Solution:
     placements: List[Placement] = []
     occupied = set()
 
     for tablet in sort_tablets(tablets, rng, slot_count=slot_count):
+        ensure_not_cancelled(cancel_event)
         best_candidate: Optional[Placement] = None
         best_solution: Optional[Solution] = None
 
@@ -420,6 +438,7 @@ def greedy_initial_solution(
 
         for row in row_order:
             for col in col_order:
+                ensure_not_cancelled(cancel_event)
                 if (row, col) in occupied:
                     continue
                 if not placement_allowed(tablet, row, col, slot_count):
@@ -451,15 +470,18 @@ def improve_solution(
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
+    cancel_event: Optional[Event] = None,
 ) -> Solution:
     best = initial
     current = initial
     deadline = time.time() + time_limit
 
     while time.time() < deadline:
+        ensure_not_cancelled(cancel_event)
         improved = False
 
         for index, placement in enumerate(current.placements):
+            ensure_not_cancelled(cancel_event)
             others = current.placements[:index] + current.placements[index + 1 :]
             occupied = {(p.row, p.col) for p in others}
             local_best = current
@@ -467,6 +489,7 @@ def improve_solution(
 
             for row in range(grid_height(slot_count)):
                 for col in range(GRID_SIZE):
+                    ensure_not_cancelled(cancel_event)
                     if (row, col) in occupied:
                         continue
                     if not placement_allowed(placement.tablet, row, col, slot_count):
@@ -514,6 +537,7 @@ def exact_search(
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
+    cancel_event: Optional[Event] = None,
 ) -> Solution:
     ordered = sorted(
         tablets,
@@ -534,6 +558,7 @@ def exact_search(
 
     def dfs(index: int, placements: List[Placement], occupied: set[Tuple[int, int]]) -> None:
         nonlocal best
+        ensure_not_cancelled(cancel_event)
         if index == len(ordered):
             solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
             if better_solution(solution, best, tie_break_mode, max_cell_score_limit):
@@ -547,6 +572,7 @@ def exact_search(
         candidates: List[Tuple[int, Placement]] = []
         for row in range(grid_height(slot_count)):
             for col in range(GRID_SIZE):
+                ensure_not_cancelled(cancel_event)
                 if (row, col) in occupied:
                     continue
                 if not placement_allowed(tablet, row, col, slot_count):
@@ -581,7 +607,9 @@ def solve_tablets(
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
+    cancel_event: Optional[Event] = None,
 ) -> Solution:
+    ensure_not_cancelled(cancel_event)
     tablets = expand_counts(tablet_counts)
     if not tablets:
         return evaluate([], max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
@@ -594,17 +622,20 @@ def solve_tablets(
             max_cell_score_limit=max_cell_score_limit,
             tie_break_mode=tie_break_mode,
             slot_count=slot_count,
+            cancel_event=cancel_event,
         )
 
     rng = random.Random(seed)
     best: Optional[Solution] = None
     for _ in range(restarts):
+        ensure_not_cancelled(cancel_event)
         initial = greedy_initial_solution(
             tablets,
             rng,
             max_cell_score_limit=max_cell_score_limit,
             tie_break_mode=tie_break_mode,
             slot_count=slot_count,
+            cancel_event=cancel_event,
         )
         candidate = improve_solution(
             initial,
@@ -613,6 +644,7 @@ def solve_tablets(
             max_cell_score_limit=max_cell_score_limit,
             tie_break_mode=tie_break_mode,
             slot_count=slot_count,
+            cancel_event=cancel_event,
         )
         if better_solution(candidate, best, tie_break_mode, max_cell_score_limit):
             best = candidate
