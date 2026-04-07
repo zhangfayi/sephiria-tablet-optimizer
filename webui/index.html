@@ -13,7 +13,7 @@
           <p class="eyebrow">Sephiria Tablet Lab</p>
           <h1>石板编排台</h1>
           <p class="lede">
-            直接拖拽石板到 6x6 背包，观察增幅分布，或让求解器给出当前石板组合的最优摆法。
+            直接拖拽石板到 5x6 起始背包，观察增幅分布，或让求解器给出当前石板组合的更优摆法。
           </p>
         </div>
 
@@ -34,7 +34,10 @@
       <main class="workspace">
         <section class="control-strip">
           <div class="control-group">
-            <button id="expandBagBtn" class="ghost" type="button">扩增背包 +2</button>
+            <label class="cap-input">
+              <span>背包格数</span>
+              <input id="slotCountInput" type="number" min="18" max="48" value="30" />
+            </label>
             <label class="cap-input">
               <span>单格上限</span>
               <input id="maxCellInput" type="number" min="1" value="7" />
@@ -69,7 +72,7 @@
           <div class="board-wrap">
             <div class="board-header">
               <div>
-                <h3>6x6 背包</h3>
+                <h3 id="boardTitle">5x6 起始背包</h3>
                 <p>拖到格子里即可摆放，点击已摆放石板可旋转，右键可移除。</p>
               </div>
               <div class="board-meta">

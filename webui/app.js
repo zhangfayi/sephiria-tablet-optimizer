@@ -1,9 +1,9 @@
 const state = {
   tablets: [],
-  slotCount: 36,
-  board: Array.from({ length: 6 }, () => Array(6).fill(null)),
+  slotCount: 30,
+  board: Array.from({ length: 5 }, () => Array(6).fill(null)),
   lastEvaluation: {
-    cell_scores: Array.from({ length: 6 }, () => Array(6).fill(0)),
+    cell_scores: Array.from({ length: 5 }, () => Array(6).fill(0)),
     placements: [],
   },
 };
@@ -31,7 +31,7 @@ const unlockValue = document.getElementById("unlockValue");
 const zoomValue = document.getElementById("zoomValue");
 const zoomInBtn = document.getElementById("zoomInBtn");
 const zoomOutBtn = document.getElementById("zoomOutBtn");
-const expandBagBtn = document.getElementById("expandBagBtn");
+const slotCountInput = document.getElementById("slotCountInput");
 const maxCellInput = document.getElementById("maxCellInput");
 const preferCappedInput = document.getElementById("preferCappedInput");
 const preferGradientInput = document.getElementById("preferGradientInput");
@@ -41,12 +41,18 @@ const clearBtn = document.getElementById("clearBtn");
 const solverStatus = document.getElementById("solverStatus");
 const solverStatusTitle = document.getElementById("solverStatusTitle");
 const solverStatusText = document.getElementById("solverStatusText");
+const boardTitle = document.getElementById("boardTitle");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
 
 let boardScale = 1;
 let currentSolveController = null;
 let currentSolveId = null;
-const slotCountOptions = [36, 38, 40, 42];
+
+function clampSlotCount(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return 30;
+  return Math.max(18, Math.min(48, parsed));
+}
 
 function getMaxCellLimit() {
   const parsed = Number.parseInt(maxCellInput.value, 10);
@@ -76,11 +82,12 @@ function normalizeBoardForSlotCount() {
 }
 
 function syncExpandBagButton() {
-  expandBagBtn.classList.toggle("active", state.slotCount > 36);
-  if (state.slotCount === 36) {
-    expandBagBtn.textContent = "扩增背包 +2";
+  slotCountInput.value = String(state.slotCount);
+  const rows = Math.ceil(state.slotCount / 6);
+  if (state.slotCount === 30) {
+    boardTitle.textContent = "5x6 起始背包";
   } else {
-    expandBagBtn.textContent = `扩增背包 已扩至 ${state.slotCount} 格`;
+    boardTitle.textContent = `${rows} 行背包 · 当前 ${state.slotCount} 格`;
   }
 }
 
@@ -241,7 +248,7 @@ function setSolving(isSolving) {
   solveBtn.disabled = isSolving;
   stopBtn.disabled = !isSolving;
   clearBtn.disabled = isSolving;
-  expandBagBtn.disabled = isSolving;
+  slotCountInput.disabled = isSolving;
   maxCellInput.disabled = isSolving;
   preferCappedInput.disabled = isSolving;
   preferGradientInput.disabled = isSolving;
@@ -424,10 +431,8 @@ function clearBoard() {
   updateEvaluation();
 }
 
-function toggleExpandedBag() {
-  const currentIndex = slotCountOptions.indexOf(state.slotCount);
-  const nextIndex = currentIndex === -1 ? 1 : (currentIndex + 1) % slotCountOptions.length;
-  state.slotCount = slotCountOptions[nextIndex];
+function updateSlotCount() {
+  state.slotCount = clampSlotCount(slotCountInput.value);
   syncExpandBagButton();
   normalizeBoardForSlotCount();
   renderBoard();
@@ -441,7 +446,7 @@ async function init() {
   solveBtn.addEventListener("click", solveCurrentBoard);
   stopBtn.addEventListener("click", stopCurrentSolve);
   clearBtn.addEventListener("click", clearBoard);
-  expandBagBtn.addEventListener("click", toggleExpandedBag);
+  slotCountInput.addEventListener("change", updateSlotCount);
   maxCellInput.addEventListener("change", updateEvaluation);
   preferCappedInput.addEventListener("change", () => enforceExclusiveToggles("capped"));
   preferGradientInput.addEventListener("change", () => enforceExclusiveToggles("gradient"));

@@ -11,8 +11,8 @@ from tablet_catalog import Tablet, get_tablet
 
 
 GRID_SIZE = 6
-BASE_SLOT_COUNT = 36
-EXPANDED_SLOT_COUNT = 38
+BASE_SLOT_COUNT = 30
+EXPANDED_SLOT_COUNT = 32
 DEFAULT_MAX_CELL_SCORE = 7
 SPECIAL_KEYS = {"ROW", "COL", "SLASH", "BACK_SLASH", "TOP", "BOTTOM", "LEFT", "RIGHT"}
 
@@ -455,7 +455,7 @@ def greedy_initial_solution(
                         best_candidate = candidate
 
         if best_candidate is None:
-            raise ValueError("石板数量超过 6x6 可容纳上限")
+            raise ValueError("石板数量超过当前背包可容纳上限")
 
         placements.append(best_candidate)
         occupied.add((best_candidate.row, best_candidate.col))
@@ -711,7 +711,7 @@ def solution_to_dict(solution: Solution) -> Dict[str, object]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sephiria 石板 6x6 独立求解器")
+    parser = argparse.ArgumentParser(description="Sephiria 石板 5x6 起始背包独立求解器")
     parser.add_argument("tablets", nargs="+", help="石板输入，格式如 遮阳=3 希望=2")
     parser.add_argument("--seed", type=int, default=42, help="随机种子")
     parser.add_argument("--restarts", type=int, default=24, help="启发式重启次数")
