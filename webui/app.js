@@ -20,8 +20,6 @@ const tierFilter = document.getElementById("tierFilter");
 const tabletPool = document.getElementById("tabletPool");
 const board = document.getElementById("board");
 const boardWrap = document.querySelector(".board-wrap");
-const countsPanel = document.getElementById("countsPanel");
-const placementsPanel = document.getElementById("placementsPanel");
 const scoreValue = document.getElementById("scoreValue");
 const positiveValue = document.getElementById("positiveValue");
 const rawValue = document.getElementById("rawValue");
@@ -42,11 +40,26 @@ const solverStatus = document.getElementById("solverStatus");
 const solverStatusTitle = document.getElementById("solverStatusTitle");
 const solverStatusText = document.getElementById("solverStatusText");
 const boardTitle = document.getElementById("boardTitle");
+const targetFilterEnabled = document.getElementById("targetFilterEnabled");
+const targetFilterPanel = document.getElementById("targetFilterPanel");
+const targetFilterRows = document.getElementById("targetFilterRows");
+const addTargetRuleBtn = document.getElementById("addTargetRuleBtn");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
 
 let boardScale = 1;
 let currentSolveController = null;
 let currentSolveId = null;
+let targetRuleId = 0;
+
+function createTargetRule(score = "", count = "") {
+  return { id: ++targetRuleId, score, count };
+}
+
+state.targetRules = [
+  createTargetRule(5, 2),
+  createTargetRule(4, 3),
+  createTargetRule(3, 5),
+];
 
 function clampSlotCount(value) {
   const parsed = Number.parseInt(value, 10);
@@ -56,7 +69,16 @@ function clampSlotCount(value) {
 
 function getMaxCellLimit() {
   const parsed = Number.parseInt(maxCellInput.value, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 7;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
+}
+
+function getTargetRulesPayload() {
+  return state.targetRules
+    .map((rule) => ({
+      score: Number.parseInt(rule.score, 10),
+      count: Number.parseInt(rule.count, 10),
+    }))
+    .filter((rule) => Number.isFinite(rule.score) && rule.score > 0 && Number.isFinite(rule.count) && rule.count >= 0);
 }
 
 function isValidCell(row, col) {
@@ -89,6 +111,10 @@ function syncExpandBagButton() {
   } else {
     boardTitle.textContent = `${rows} 行背包 · 当前 ${state.slotCount} 格`;
   }
+}
+
+function syncTargetFilterState() {
+  targetFilterPanel.classList.toggle("is-disabled", !targetFilterEnabled.checked);
 }
 
 function getPlacedItems() {
@@ -252,6 +278,11 @@ function setSolving(isSolving) {
   maxCellInput.disabled = isSolving;
   preferCappedInput.disabled = isSolving;
   preferGradientInput.disabled = isSolving;
+  targetFilterEnabled.disabled = isSolving;
+  addTargetRuleBtn.disabled = isSolving;
+  targetFilterRows.querySelectorAll("input, button").forEach((element) => {
+    element.disabled = isSolving;
+  });
   if (isSolving) {
     solverStatus.hidden = false;
   } else {
@@ -301,41 +332,67 @@ function moveTablet(fromRow, fromCol, toRow, toCol) {
   updateEvaluation();
 }
 
-function renderCounts() {
-  const counts = countPlacedItems();
-  countsPanel.innerHTML = "";
-  const names = Object.keys(counts).sort();
-  if (!names.length) {
-    countsPanel.innerHTML = '<div class="count-row"><span>暂无石板</span><span>0</span></div>';
-    return;
+function updateTargetRule(id, field, value) {
+  const rule = state.targetRules.find((item) => item.id === id);
+  if (!rule) return;
+  rule[field] = value;
+}
+
+function removeTargetRule(id) {
+  state.targetRules = state.targetRules.filter((rule) => rule.id !== id);
+  if (!state.targetRules.length) {
+    state.targetRules = [createTargetRule()];
   }
-  names.forEach((name) => {
+  renderTargetRules();
+}
+
+function addTargetRule() {
+  state.targetRules.push(createTargetRule());
+  renderTargetRules();
+}
+
+function renderTargetRules() {
+  targetFilterRows.innerHTML = "";
+  state.targetRules.forEach((rule) => {
     const row = document.createElement("div");
-    row.className = "count-row";
-    row.innerHTML = `<span>${name}</span><strong>${counts[name]}</strong>`;
-    countsPanel.appendChild(row);
+    row.className = "target-filter-row";
+
+    const scoreLabel = document.createElement("label");
+    const scoreText = document.createElement("span");
+    scoreText.textContent = "分数";
+    const scoreInput = document.createElement("input");
+    scoreInput.type = "number";
+    scoreInput.min = "1";
+    scoreInput.value = rule.score;
+    scoreInput.addEventListener("change", (event) => updateTargetRule(rule.id, "score", event.target.value));
+    scoreLabel.appendChild(scoreText);
+    scoreLabel.appendChild(scoreInput);
+
+    const countLabel = document.createElement("label");
+    const countText = document.createElement("span");
+    countText.textContent = "格子数";
+    const countInput = document.createElement("input");
+    countInput.type = "number";
+    countInput.min = "0";
+    countInput.value = rule.count;
+    countInput.addEventListener("change", (event) => updateTargetRule(rule.id, "count", event.target.value));
+    countLabel.appendChild(countText);
+    countLabel.appendChild(countInput);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "ghost compact";
+    removeBtn.type = "button";
+    removeBtn.textContent = "删除";
+    removeBtn.addEventListener("click", () => removeTargetRule(rule.id));
+
+    row.appendChild(scoreLabel);
+    row.appendChild(countLabel);
+    row.appendChild(removeBtn);
+    targetFilterRows.appendChild(row);
   });
 }
 
-function renderPlacements(placements) {
-  placementsPanel.innerHTML = "";
-  if (!placements.length) {
-    placementsPanel.innerHTML = '<div class="placement-row"><span>还没有摆放石板</span></div>';
-    return;
-  }
-  placements
-    .slice()
-    .sort((a, b) => a.row - b.row || a.col - b.col)
-    .forEach((placement) => {
-      const row = document.createElement("div");
-      row.className = "placement-row";
-      row.innerHTML = `<span>${placement.name}</span><span>(${placement.row}, ${placement.col}) · R${placement.rotation}</span>`;
-      placementsPanel.appendChild(row);
-    });
-}
-
 async function updateEvaluation() {
-  renderCounts();
   const placements = getPlacedItems();
   const response = await fetch("/api/evaluate", {
     method: "POST",
@@ -355,7 +412,6 @@ async function updateEvaluation() {
   coveredValue.textContent = data.covered_bonus;
   unlockValue.textContent = data.unlock_count;
   renderBoard();
-  renderPlacements(data.placements);
 }
 
 async function solveCurrentBoard() {
@@ -364,6 +420,7 @@ async function solveCurrentBoard() {
   currentSolveId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   setSolverStatus("求解中", "正在搜索当前石板组合的更优摆法，请稍等。");
   setSolving(true);
+  let shouldResetSolverStatus = true;
   try {
     const response = await fetch("/api/solve", {
       method: "POST",
@@ -375,10 +432,17 @@ async function solveCurrentBoard() {
         tie_break: getTieBreakMode(),
         slot_count: state.slotCount,
         solve_id: currentSolveId,
+        target_filter_enabled: targetFilterEnabled.checked,
+        target_rules: getTargetRulesPayload(),
       }),
     });
     const data = await response.json();
     if (data.cancelled) {
+      return;
+    }
+    if (data.timeout) {
+      setSolverStatus("求解超时", data.message || "求解超过 3 分钟，已自动放弃。");
+      shouldResetSolverStatus = false;
       return;
     }
     state.slotCount = data.slot_count || state.slotCount;
@@ -401,8 +465,10 @@ async function solveCurrentBoard() {
   } finally {
     currentSolveController = null;
     currentSolveId = null;
-    setSolverStatus("求解中", "正在搜索当前石板组合的更优摆法，请稍等。");
     setSolving(false);
+    if (shouldResetSolverStatus) {
+      setSolverStatus("求解中", "正在搜索当前石板组合的更优摆法，请稍等。");
+    }
   }
 }
 
@@ -448,6 +514,8 @@ async function init() {
   clearBtn.addEventListener("click", clearBoard);
   slotCountInput.addEventListener("change", updateSlotCount);
   maxCellInput.addEventListener("change", updateEvaluation);
+  targetFilterEnabled.addEventListener("change", syncTargetFilterState);
+  addTargetRuleBtn.addEventListener("click", addTargetRule);
   preferCappedInput.addEventListener("change", () => enforceExclusiveToggles("capped"));
   preferGradientInput.addEventListener("change", () => enforceExclusiveToggles("gradient"));
   zoomInBtn.addEventListener("click", () => {
@@ -459,8 +527,10 @@ async function init() {
     applyZoom();
   });
   renderTabletPool();
+  renderTargetRules();
   normalizeBoardForSlotCount();
   syncExpandBagButton();
+  syncTargetFilterState();
   renderBoard();
   applyZoom();
   updateEvaluation();

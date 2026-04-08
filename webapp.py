@@ -9,7 +9,7 @@ from threading import Event, Lock
 from urllib.parse import unquote, urlparse
 
 from tablet_catalog import TABLETS
-from tablet_solver import SolveCancelled, evaluate, placements_from_payload, solution_to_dict, solve_tablets
+from tablet_solver import SolveCancelled, SolveTimeout, evaluate, placements_from_payload, solution_to_dict, solve_tablets
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -91,6 +91,16 @@ class AppHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/solve":
             counts = {str(k): int(v) for k, v in data.get("counts", {}).items()}
             solve_id = str(data.get("solve_id", "")).strip()
+            target_rules = []
+            if data.get("target_filter_enabled"):
+                for item in data.get("target_rules", []):
+                    try:
+                        score = int(item.get("score", 0))
+                        count = int(item.get("count", 0))
+                    except (TypeError, ValueError, AttributeError):
+                        continue
+                    if score > 0 and count >= 0:
+                        target_rules.append((score, count))
             cancel_event = register_solve(solve_id) if solve_id else Event()
             try:
                 solution = solve_tablets(
@@ -102,9 +112,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                     tie_break_mode=str(data.get("tie_break", "default")),
                     slot_count=int(data.get("slot_count", 30)),
                     cancel_event=cancel_event,
+                    target_rules=target_rules or None,
+                    max_total_seconds=180.0,
                 )
             except SolveCancelled:
                 self.send_json({"cancelled": True, "solve_id": solve_id})
+                return
+            except SolveTimeout:
+                self.send_json({"timeout": True, "solve_id": solve_id, "message": "求解超过 3 分钟，已自动放弃"})
                 return
             finally:
                 if solve_id:

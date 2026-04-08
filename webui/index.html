@@ -40,7 +40,7 @@
             </label>
             <label class="cap-input">
               <span>单格上限</span>
-              <input id="maxCellInput" type="number" min="1" value="7" />
+              <input id="maxCellInput" type="number" min="1" value="5" />
             </label>
           </div>
           <div class="control-group">
@@ -97,13 +97,21 @@
 
           <div class="inspector">
             <div class="panel">
-              <h3>当前石板组合</h3>
-              <div id="countsPanel" class="counts-panel"></div>
-            </div>
-
-            <div class="panel">
-              <h3>摆放明细</h3>
-              <div id="placementsPanel" class="placements-panel"></div>
+              <div class="panel-header">
+                <div>
+                  <h3>目标增幅筛选</h3>
+                </div>
+                <label class="toggle-input">
+                  <input id="targetFilterEnabled" type="checkbox" />
+                  <span>启用筛选</span>
+                </label>
+              </div>
+              <div id="targetFilterPanel" class="target-filter-panel is-disabled">
+                <div id="targetFilterRows" class="target-filter-rows"></div>
+                <div class="target-filter-actions">
+                  <button id="addTargetRuleBtn" class="ghost compact" type="button">添加条件</button>
+                </div>
+              </div>
             </div>
           </div>
         </section>

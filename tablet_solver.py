@@ -14,10 +14,15 @@ GRID_SIZE = 6
 BASE_SLOT_COUNT = 30
 EXPANDED_SLOT_COUNT = 32
 DEFAULT_MAX_CELL_SCORE = 7
+DEFAULT_MAX_SOLVE_SECONDS = 180.0
 SPECIAL_KEYS = {"ROW", "COL", "SLASH", "BACK_SLASH", "TOP", "BOTTOM", "LEFT", "RIGHT"}
 
 
 class SolveCancelled(Exception):
+    pass
+
+
+class SolveTimeout(Exception):
     pass
 
 
@@ -108,10 +113,55 @@ class Solution:
         counts.reverse()
         return tuple(counts)
 
+    def capped_value_histogram(self, max_cell_score_limit: int) -> Dict[int, int]:
+        occupied = {(p.row, p.col) for p in self.placements}
+        counts: Dict[int, int] = {}
+        for r, c in valid_positions(self.slot_count):
+            if (r, c) in occupied:
+                continue
+            value = self.cell_scores[r][c]
+            if value <= 0:
+                continue
+            capped = min(value, max_cell_score_limit)
+            counts[capped] = counts.get(capped, 0) + 1
+        return counts
+
+    def target_profile_signature(
+        self,
+        target_rules: Sequence[Tuple[int, int]],
+        max_cell_score_limit: int,
+    ) -> Tuple[int, int, int, int]:
+        histogram = self.capped_value_histogram(max_cell_score_limit)
+        matched_weight = 0
+        matched_cells = 0
+        shortage_weight = 0
+        difference_weight = 0
+        for score, desired_count in target_rules:
+            target_score = min(score, max_cell_score_limit)
+            actual_count = histogram.get(target_score, 0)
+            matched = min(actual_count, desired_count)
+            shortage = max(desired_count - actual_count, 0)
+            difference = abs(actual_count - desired_count)
+            matched_weight += matched * target_score
+            matched_cells += matched
+            shortage_weight += shortage * target_score
+            difference_weight += difference * target_score
+        return (matched_weight, matched_cells, -shortage_weight, -difference_weight)
+
 
 def ensure_not_cancelled(cancel_event: Optional[Event]) -> None:
     if cancel_event is not None and cancel_event.is_set():
         raise SolveCancelled("求解已中断")
+
+
+def ensure_not_expired(deadline: Optional[float]) -> None:
+    if deadline is not None and time.time() >= deadline:
+        raise SolveTimeout("求解超时")
+
+
+def ensure_active(cancel_event: Optional[Event], deadline: Optional[float]) -> None:
+    ensure_not_cancelled(cancel_event)
+    ensure_not_expired(deadline)
 
 
 def grid_height(slot_count: int) -> int:
@@ -301,9 +351,28 @@ def better_solution(
     current: Optional[Solution],
     tie_break_mode: str = "default",
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
+    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
 ) -> bool:
     if current is None:
         return True
+    if target_rules:
+        return (
+            candidate.score,
+            candidate.target_profile_signature(target_rules, max_cell_score_limit),
+            candidate.max_cell_score,
+            -candidate.covered_bonus,
+            candidate.raw_score,
+            candidate.positive_score,
+            candidate.unlock_count,
+        ) > (
+            current.score,
+            current.target_profile_signature(target_rules, max_cell_score_limit),
+            current.max_cell_score,
+            -current.covered_bonus,
+            current.raw_score,
+            current.positive_score,
+            current.unlock_count,
+        )
     if tie_break_mode == "capped_cells":
         return (
             candidate.score,
@@ -422,12 +491,14 @@ def greedy_initial_solution(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
+    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    deadline: Optional[float] = None,
 ) -> Solution:
     placements: List[Placement] = []
     occupied = set()
 
     for tablet in sort_tablets(tablets, rng, slot_count=slot_count):
-        ensure_not_cancelled(cancel_event)
+        ensure_active(cancel_event, deadline)
         best_candidate: Optional[Placement] = None
         best_solution: Optional[Solution] = None
 
@@ -438,7 +509,7 @@ def greedy_initial_solution(
 
         for row in row_order:
             for col in col_order:
-                ensure_not_cancelled(cancel_event)
+                ensure_active(cancel_event, deadline)
                 if (row, col) in occupied:
                     continue
                 if not placement_allowed(tablet, row, col, slot_count):
@@ -450,7 +521,7 @@ def greedy_initial_solution(
                         max_cell_score_limit=max_cell_score_limit,
                         slot_count=slot_count,
                     )
-                    if better_solution(solution, best_solution, tie_break_mode, max_cell_score_limit):
+                    if better_solution(solution, best_solution, tie_break_mode, max_cell_score_limit, target_rules):
                         best_solution = solution
                         best_candidate = candidate
 
@@ -471,17 +542,21 @@ def improve_solution(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
+    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    deadline: Optional[float] = None,
 ) -> Solution:
     best = initial
     current = initial
-    deadline = time.time() + time_limit
+    local_deadline = time.time() + time_limit
+    if deadline is not None:
+        local_deadline = min(local_deadline, deadline)
 
-    while time.time() < deadline:
-        ensure_not_cancelled(cancel_event)
+    while time.time() < local_deadline:
+        ensure_active(cancel_event, deadline)
         improved = False
 
         for index, placement in enumerate(current.placements):
-            ensure_not_cancelled(cancel_event)
+            ensure_active(cancel_event, deadline)
             others = current.placements[:index] + current.placements[index + 1 :]
             occupied = {(p.row, p.col) for p in others}
             local_best = current
@@ -489,7 +564,7 @@ def improve_solution(
 
             for row in range(grid_height(slot_count)):
                 for col in range(GRID_SIZE):
-                    ensure_not_cancelled(cancel_event)
+                    ensure_active(cancel_event, deadline)
                     if (row, col) in occupied:
                         continue
                     if not placement_allowed(placement.tablet, row, col, slot_count):
@@ -501,14 +576,20 @@ def improve_solution(
                             max_cell_score_limit=max_cell_score_limit,
                             slot_count=slot_count,
                         )
-                        if better_solution(candidate_solution, local_best, tie_break_mode, max_cell_score_limit):
+                        if better_solution(
+                            candidate_solution,
+                            local_best,
+                            tie_break_mode,
+                            max_cell_score_limit,
+                            target_rules,
+                        ):
                             local_best = candidate_solution
                             local_best_placement = candidate_placement
 
-            if better_solution(local_best, current, tie_break_mode, max_cell_score_limit):
+            if better_solution(local_best, current, tie_break_mode, max_cell_score_limit, target_rules):
                 new_placements = others + [local_best_placement]
                 current = evaluate(new_placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
-                if better_solution(current, best, tie_break_mode, max_cell_score_limit):
+                if better_solution(current, best, tie_break_mode, max_cell_score_limit, target_rules):
                     best = current
                 improved = True
                 break
@@ -538,6 +619,8 @@ def exact_search(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
+    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    deadline: Optional[float] = None,
 ) -> Solution:
     ordered = sorted(
         tablets,
@@ -558,10 +641,10 @@ def exact_search(
 
     def dfs(index: int, placements: List[Placement], occupied: set[Tuple[int, int]]) -> None:
         nonlocal best
-        ensure_not_cancelled(cancel_event)
+        ensure_active(cancel_event, deadline)
         if index == len(ordered):
             solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
-            if better_solution(solution, best, tie_break_mode, max_cell_score_limit):
+            if better_solution(solution, best, tie_break_mode, max_cell_score_limit, target_rules):
                 best = solution
             return
 
@@ -572,7 +655,7 @@ def exact_search(
         candidates: List[Tuple[int, Placement]] = []
         for row in range(grid_height(slot_count)):
             for col in range(GRID_SIZE):
-                ensure_not_cancelled(cancel_event)
+                ensure_active(cancel_event, deadline)
                 if (row, col) in occupied:
                     continue
                 if not placement_allowed(tablet, row, col, slot_count):
@@ -608,8 +691,11 @@ def solve_tablets(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
+    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    max_total_seconds: float = DEFAULT_MAX_SOLVE_SECONDS,
 ) -> Solution:
-    ensure_not_cancelled(cancel_event)
+    deadline = time.time() + max_total_seconds if max_total_seconds > 0 else None
+    ensure_active(cancel_event, deadline)
     tablets = expand_counts(tablet_counts)
     if not tablets:
         return evaluate([], max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
@@ -623,12 +709,14 @@ def solve_tablets(
             tie_break_mode=tie_break_mode,
             slot_count=slot_count,
             cancel_event=cancel_event,
+            target_rules=target_rules,
+            deadline=deadline,
         )
 
     rng = random.Random(seed)
     best: Optional[Solution] = None
     for _ in range(restarts):
-        ensure_not_cancelled(cancel_event)
+        ensure_active(cancel_event, deadline)
         initial = greedy_initial_solution(
             tablets,
             rng,
@@ -636,6 +724,8 @@ def solve_tablets(
             tie_break_mode=tie_break_mode,
             slot_count=slot_count,
             cancel_event=cancel_event,
+            target_rules=target_rules,
+            deadline=deadline,
         )
         candidate = improve_solution(
             initial,
@@ -645,8 +735,10 @@ def solve_tablets(
             tie_break_mode=tie_break_mode,
             slot_count=slot_count,
             cancel_event=cancel_event,
+            target_rules=target_rules,
+            deadline=deadline,
         )
-        if better_solution(candidate, best, tie_break_mode, max_cell_score_limit):
+        if better_solution(candidate, best, tie_break_mode, max_cell_score_limit, target_rules):
             best = candidate
 
     if best is None:

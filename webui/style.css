@@ -320,6 +320,17 @@ button {
   color: var(--muted);
 }
 
+.panel-header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-header .toggle-input {
+  margin-left: auto;
+}
+
 .zoom-controls {
   display: flex;
   align-items: center;
@@ -447,6 +458,57 @@ button {
   display: grid;
   gap: 8px;
   margin-top: 12px;
+}
+
+.target-filter-panel {
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.target-filter-panel.is-disabled {
+  opacity: 0.56;
+}
+
+.target-filter-rows {
+  display: grid;
+  gap: 10px;
+}
+
+.target-filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.target-filter-row label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.target-filter-row input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 252, 247, 0.92);
+  padding: 8px 10px;
+  color: var(--ink);
+  font: inherit;
+}
+
+.target-filter-row button {
+  align-self: end;
+}
+
+.target-filter-actions {
+  display: flex;
+  justify-content: flex-start;
 }
 
 .count-row,
