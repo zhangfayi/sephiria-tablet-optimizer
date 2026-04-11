@@ -327,6 +327,12 @@ button {
   gap: 12px;
 }
 
+.panel-header--sub {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
 .panel-header .toggle-input {
   margin-left: auto;
 }
@@ -500,6 +506,14 @@ button {
   padding: 8px 10px;
   color: var(--ink);
   font: inherit;
+}
+
+.target-filter-row.target-filter-row--cell {
+  grid-template-columns: 1fr 1fr 1fr auto;
+}
+
+.target-filter-row.target-filter-row--row {
+  grid-template-columns: 1fr 1fr 1fr auto;
 }
 
 .target-filter-row button {

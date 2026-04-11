@@ -92,6 +92,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             counts = {str(k): int(v) for k, v in data.get("counts", {}).items()}
             solve_id = str(data.get("solve_id", "")).strip()
             target_rules = []
+            cell_targets = []
+            row_targets = []
             if data.get("target_filter_enabled"):
                 for item in data.get("target_rules", []):
                     try:
@@ -101,6 +103,26 @@ class AppHandler(SimpleHTTPRequestHandler):
                         continue
                     if score > 0 and count >= 0:
                         target_rules.append((score, count))
+            if data.get("cell_target_enabled"):
+                for item in data.get("cell_targets", []):
+                    try:
+                        row = int(item.get("row", -1))
+                        col = int(item.get("col", -1))
+                        score = int(item.get("score", 0))
+                    except (TypeError, ValueError, AttributeError):
+                        continue
+                    if row >= 0 and col >= 0 and score > 0:
+                        cell_targets.append((row, col, score))
+            if data.get("row_target_enabled"):
+                for item in data.get("row_targets", []):
+                    try:
+                        row = int(item.get("row", -1))
+                        score = int(item.get("score", 0))
+                        count = int(item.get("count", 0))
+                    except (TypeError, ValueError, AttributeError):
+                        continue
+                    if row >= 0 and score > 0 and count >= 0:
+                        row_targets.append((row, score, count))
             cancel_event = register_solve(solve_id) if solve_id else Event()
             try:
                 solution = solve_tablets(
@@ -114,6 +136,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     cancel_event=cancel_event,
                     target_rules=target_rules or None,
                     max_total_seconds=180.0,
+                    cell_targets=cell_targets or None,
+                    row_targets=row_targets or None,
                 )
             except SolveCancelled:
                 self.send_json({"cancelled": True, "solve_id": solve_id})

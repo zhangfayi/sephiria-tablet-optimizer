@@ -112,6 +112,38 @@
                   <button id="addTargetRuleBtn" class="ghost compact" type="button">添加条件</button>
                 </div>
               </div>
+
+              <div class="panel-header panel-header--sub">
+                <div>
+                  <h3>指定格子增幅</h3>
+                </div>
+                <label class="toggle-input">
+                  <input id="cellTargetEnabled" type="checkbox" />
+                  <span>启用格子目标</span>
+                </label>
+              </div>
+              <div id="cellTargetPanel" class="target-filter-panel is-disabled">
+                <div id="cellTargetRows" class="target-filter-rows"></div>
+                <div class="target-filter-actions">
+                  <button id="addCellTargetBtn" class="ghost compact" type="button">添加格子</button>
+                </div>
+              </div>
+
+              <div class="panel-header panel-header--sub">
+                <div>
+                  <h3>指定行增幅</h3>
+                </div>
+                <label class="toggle-input">
+                  <input id="rowTargetEnabled" type="checkbox" />
+                  <span>启用行目标</span>
+                </label>
+              </div>
+              <div id="rowTargetPanel" class="target-filter-panel is-disabled">
+                <div id="rowTargetRows" class="target-filter-rows"></div>
+                <div class="target-filter-actions">
+                  <button id="addRowTargetBtn" class="ghost compact" type="button">添加行条件</button>
+                </div>
+              </div>
             </div>
           </div>
         </section>

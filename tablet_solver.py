@@ -148,6 +148,66 @@ class Solution:
             difference_weight += difference * target_score
         return (matched_weight, matched_cells, -shortage_weight, -difference_weight)
 
+    def target_cell_signature(
+        self,
+        cell_targets: Sequence[Tuple[int, int, int]],
+        max_cell_score_limit: int,
+    ) -> Tuple[int, int, int, int]:
+        occupied = {(p.row, p.col) for p in self.placements}
+        matched_weight = 0
+        matched_cells = 0
+        shortage_weight = 0
+        difference_weight = 0
+        for row, col, desired_score in cell_targets:
+            target_score = min(desired_score, max_cell_score_limit)
+            if not is_valid_cell(row, col, self.slot_count) or (row, col) in occupied:
+                actual_score = 0
+            else:
+                actual_score = min(max(self.cell_scores[row][col], 0), max_cell_score_limit)
+            matched = min(actual_score, target_score)
+            shortage = max(target_score - actual_score, 0)
+            difference = abs(actual_score - target_score)
+            matched_weight += matched
+            if actual_score >= target_score:
+                matched_cells += 1
+            shortage_weight += shortage
+            difference_weight += difference
+        return (matched_weight, matched_cells, -shortage_weight, -difference_weight)
+
+    def target_row_signature(
+        self,
+        row_targets: Sequence[Tuple[int, int, int]],
+        max_cell_score_limit: int,
+    ) -> Tuple[int, int, int, int]:
+        occupied = {(p.row, p.col) for p in self.placements}
+        matched_weight = 0
+        matched_rows = 0
+        shortage_weight = 0
+        difference_weight = 0
+        for row, target_score, desired_count in row_targets:
+            score_cap = min(target_score, max_cell_score_limit)
+            if not (0 <= row < grid_height(self.slot_count)):
+                actual_count = 0
+            else:
+                actual_count = 0
+                for col in range(GRID_SIZE):
+                    if not is_valid_cell(row, col, self.slot_count):
+                        continue
+                    if (row, col) in occupied:
+                        continue
+                    cell_value = min(max(self.cell_scores[row][col], 0), max_cell_score_limit)
+                    if cell_value == score_cap:
+                        actual_count += 1
+            matched = min(actual_count, desired_count)
+            shortage = max(desired_count - actual_count, 0)
+            difference = abs(actual_count - desired_count)
+            matched_weight += matched * score_cap
+            if actual_count >= desired_count:
+                matched_rows += 1
+            shortage_weight += shortage * score_cap
+            difference_weight += difference * score_cap
+        return (matched_weight, matched_rows, -shortage_weight, -difference_weight)
+
 
 def ensure_not_cancelled(cancel_event: Optional[Event]) -> None:
     if cancel_event is not None and cancel_event.is_set():
@@ -352,9 +412,53 @@ def better_solution(
     tie_break_mode: str = "default",
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
     target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
+    row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
 ) -> bool:
     if current is None:
         return True
+    if cell_targets:
+        return (
+            candidate.score,
+            candidate.target_cell_signature(cell_targets, max_cell_score_limit),
+            candidate.target_row_signature(row_targets, max_cell_score_limit) if row_targets else (),
+            candidate.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
+            candidate.max_cell_score,
+            -candidate.covered_bonus,
+            candidate.raw_score,
+            candidate.positive_score,
+            candidate.unlock_count,
+        ) > (
+            current.score,
+            current.target_cell_signature(cell_targets, max_cell_score_limit),
+            current.target_row_signature(row_targets, max_cell_score_limit) if row_targets else (),
+            current.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
+            current.max_cell_score,
+            -current.covered_bonus,
+            current.raw_score,
+            current.positive_score,
+            current.unlock_count,
+        )
+    if row_targets:
+        return (
+            candidate.score,
+            candidate.target_row_signature(row_targets, max_cell_score_limit),
+            candidate.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
+            candidate.max_cell_score,
+            -candidate.covered_bonus,
+            candidate.raw_score,
+            candidate.positive_score,
+            candidate.unlock_count,
+        ) > (
+            current.score,
+            current.target_row_signature(row_targets, max_cell_score_limit),
+            current.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
+            current.max_cell_score,
+            -current.covered_bonus,
+            current.raw_score,
+            current.positive_score,
+            current.unlock_count,
+        )
     if target_rules:
         return (
             candidate.score,
@@ -493,6 +597,8 @@ def greedy_initial_solution(
     cancel_event: Optional[Event] = None,
     target_rules: Optional[Sequence[Tuple[int, int]]] = None,
     deadline: Optional[float] = None,
+    cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
+    row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
 ) -> Solution:
     placements: List[Placement] = []
     occupied = set()
@@ -521,7 +627,15 @@ def greedy_initial_solution(
                         max_cell_score_limit=max_cell_score_limit,
                         slot_count=slot_count,
                     )
-                    if better_solution(solution, best_solution, tie_break_mode, max_cell_score_limit, target_rules):
+                    if better_solution(
+                        solution,
+                        best_solution,
+                        tie_break_mode,
+                        max_cell_score_limit,
+                        target_rules,
+                        cell_targets,
+                        row_targets,
+                    ):
                         best_solution = solution
                         best_candidate = candidate
 
@@ -544,6 +658,8 @@ def improve_solution(
     cancel_event: Optional[Event] = None,
     target_rules: Optional[Sequence[Tuple[int, int]]] = None,
     deadline: Optional[float] = None,
+    cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
+    row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
 ) -> Solution:
     best = initial
     current = initial
@@ -582,14 +698,32 @@ def improve_solution(
                             tie_break_mode,
                             max_cell_score_limit,
                             target_rules,
+                            cell_targets,
+                            row_targets,
                         ):
                             local_best = candidate_solution
                             local_best_placement = candidate_placement
 
-            if better_solution(local_best, current, tie_break_mode, max_cell_score_limit, target_rules):
+            if better_solution(
+                local_best,
+                current,
+                tie_break_mode,
+                max_cell_score_limit,
+                target_rules,
+                cell_targets,
+                row_targets,
+            ):
                 new_placements = others + [local_best_placement]
                 current = evaluate(new_placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
-                if better_solution(current, best, tie_break_mode, max_cell_score_limit, target_rules):
+                if better_solution(
+                    current,
+                    best,
+                    tie_break_mode,
+                    max_cell_score_limit,
+                    target_rules,
+                    cell_targets,
+                    row_targets,
+                ):
                     best = current
                 improved = True
                 break
@@ -621,6 +755,8 @@ def exact_search(
     cancel_event: Optional[Event] = None,
     target_rules: Optional[Sequence[Tuple[int, int]]] = None,
     deadline: Optional[float] = None,
+    cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
+    row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
 ) -> Solution:
     ordered = sorted(
         tablets,
@@ -644,7 +780,15 @@ def exact_search(
         ensure_active(cancel_event, deadline)
         if index == len(ordered):
             solution = evaluate(placements, max_cell_score_limit=max_cell_score_limit, slot_count=slot_count)
-            if better_solution(solution, best, tie_break_mode, max_cell_score_limit, target_rules):
+            if better_solution(
+                solution,
+                best,
+                tie_break_mode,
+                max_cell_score_limit,
+                target_rules,
+                cell_targets,
+                row_targets,
+            ):
                 best = solution
             return
 
@@ -693,6 +837,8 @@ def solve_tablets(
     cancel_event: Optional[Event] = None,
     target_rules: Optional[Sequence[Tuple[int, int]]] = None,
     max_total_seconds: float = DEFAULT_MAX_SOLVE_SECONDS,
+    cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
+    row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
 ) -> Solution:
     deadline = time.time() + max_total_seconds if max_total_seconds > 0 else None
     ensure_active(cancel_event, deadline)
@@ -711,6 +857,8 @@ def solve_tablets(
             cancel_event=cancel_event,
             target_rules=target_rules,
             deadline=deadline,
+            cell_targets=cell_targets,
+            row_targets=row_targets,
         )
 
     rng = random.Random(seed)
@@ -726,6 +874,8 @@ def solve_tablets(
             cancel_event=cancel_event,
             target_rules=target_rules,
             deadline=deadline,
+            cell_targets=cell_targets,
+            row_targets=row_targets,
         )
         candidate = improve_solution(
             initial,
@@ -737,8 +887,18 @@ def solve_tablets(
             cancel_event=cancel_event,
             target_rules=target_rules,
             deadline=deadline,
+            cell_targets=cell_targets,
+            row_targets=row_targets,
         )
-        if better_solution(candidate, best, tie_break_mode, max_cell_score_limit, target_rules):
+        if better_solution(
+            candidate,
+            best,
+            tie_break_mode,
+            max_cell_score_limit,
+            target_rules,
+            cell_targets,
+            row_targets,
+        ):
             best = candidate
 
     if best is None:
