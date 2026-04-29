@@ -31,8 +31,6 @@ const zoomInBtn = document.getElementById("zoomInBtn");
 const zoomOutBtn = document.getElementById("zoomOutBtn");
 const slotCountInput = document.getElementById("slotCountInput");
 const maxCellInput = document.getElementById("maxCellInput");
-const preferCappedInput = document.getElementById("preferCappedInput");
-const preferGradientInput = document.getElementById("preferGradientInput");
 const solveBtn = document.getElementById("solveBtn");
 const stopBtn = document.getElementById("stopBtn");
 const clearBtn = document.getElementById("clearBtn");
@@ -44,33 +42,15 @@ const targetFilterEnabled = document.getElementById("targetFilterEnabled");
 const targetFilterPanel = document.getElementById("targetFilterPanel");
 const targetFilterRows = document.getElementById("targetFilterRows");
 const addTargetRuleBtn = document.getElementById("addTargetRuleBtn");
-const cellTargetEnabled = document.getElementById("cellTargetEnabled");
-const cellTargetPanel = document.getElementById("cellTargetPanel");
-const cellTargetRows = document.getElementById("cellTargetRows");
-const addCellTargetBtn = document.getElementById("addCellTargetBtn");
-const rowTargetEnabled = document.getElementById("rowTargetEnabled");
-const rowTargetPanel = document.getElementById("rowTargetPanel");
-const rowTargetRows = document.getElementById("rowTargetRows");
-const addRowTargetBtn = document.getElementById("addRowTargetBtn");
 const tabletCardTemplate = document.getElementById("tabletCardTemplate");
 
 let boardScale = 1;
 let currentSolveController = null;
 let currentSolveId = null;
 let targetRuleId = 0;
-let cellTargetId = 0;
-let rowTargetId = 0;
 
-function createTargetRule(score = "", count = "") {
-  return { id: ++targetRuleId, score, count };
-}
-
-function createCellTarget(row = "", col = "", score = "") {
-  return { id: ++cellTargetId, row, col, score };
-}
-
-function createRowTarget(row = "", score = "", count = "") {
-  return { id: ++rowTargetId, row, score, count };
+function createTargetRule(score = "", count = "", row = "", col = "", area = "any") {
+  return { id: ++targetRuleId, score, count, row, col, area };
 }
 
 state.targetRules = [
@@ -78,8 +58,6 @@ state.targetRules = [
   createTargetRule(4, 3),
   createTargetRule(3, 5),
 ];
-state.cellTargets = [createCellTarget(1, 1, 3)];
-state.rowTargets = [createRowTarget(1, 3, 2)];
 
 function clampSlotCount(value) {
   const parsed = Number.parseInt(value, 10);
@@ -97,43 +75,18 @@ function getTargetRulesPayload() {
     .map((rule) => ({
       score: Number.parseInt(rule.score, 10),
       count: Number.parseInt(rule.count, 10),
-    }))
-    .filter((rule) => Number.isFinite(rule.score) && rule.score > 0 && Number.isFinite(rule.count) && rule.count >= 0);
-}
-
-function getCellTargetsPayload() {
-  return state.cellTargets
-    .map((target) => ({
-      row: Number.parseInt(target.row, 10) - 1,
-      col: Number.parseInt(target.col, 10) - 1,
-      score: Number.parseInt(target.score, 10),
+      row: rule.row === "" ? null : Number.parseInt(rule.row, 10) - 1,
+      col: rule.col === "" ? null : Number.parseInt(rule.col, 10) - 1,
+      area: ["any", "inner", "boundary"].includes(rule.area) ? rule.area : "any",
     }))
     .filter(
-      (target) =>
-        Number.isFinite(target.row) &&
-        target.row >= 0 &&
-        Number.isFinite(target.col) &&
-        target.col >= 0 &&
-        Number.isFinite(target.score) &&
-        target.score > 0
-    );
-}
-
-function getRowTargetsPayload() {
-  return state.rowTargets
-    .map((target) => ({
-      row: Number.parseInt(target.row, 10) - 1,
-      score: Number.parseInt(target.score, 10),
-      count: Number.parseInt(target.count, 10),
-    }))
-    .filter(
-      (target) =>
-        Number.isFinite(target.row) &&
-        target.row >= 0 &&
-        Number.isFinite(target.score) &&
-        target.score > 0 &&
-        Number.isFinite(target.count) &&
-        target.count >= 0
+      (rule) =>
+        Number.isFinite(rule.score) &&
+        rule.score > 0 &&
+        Number.isFinite(rule.count) &&
+        rule.count >= 0 &&
+        (rule.row === null || (Number.isFinite(rule.row) && rule.row >= 0)) &&
+        (rule.col === null || (Number.isFinite(rule.col) && rule.col >= 0))
     );
 }
 
@@ -171,8 +124,6 @@ function syncExpandBagButton() {
 
 function syncTargetFilterState() {
   targetFilterPanel.classList.toggle("is-disabled", !targetFilterEnabled.checked);
-  cellTargetPanel.classList.toggle("is-disabled", !cellTargetEnabled.checked);
-  rowTargetPanel.classList.toggle("is-disabled", !rowTargetEnabled.checked);
 }
 
 function getPlacedItems() {
@@ -334,21 +285,12 @@ function setSolving(isSolving) {
   clearBtn.disabled = isSolving;
   slotCountInput.disabled = isSolving;
   maxCellInput.disabled = isSolving;
-  preferCappedInput.disabled = isSolving;
-  preferGradientInput.disabled = isSolving;
   targetFilterEnabled.disabled = isSolving;
   addTargetRuleBtn.disabled = isSolving;
-  cellTargetEnabled.disabled = isSolving;
-  addCellTargetBtn.disabled = isSolving;
-  rowTargetEnabled.disabled = isSolving;
-  addRowTargetBtn.disabled = isSolving;
   targetFilterRows.querySelectorAll("input, button").forEach((element) => {
     element.disabled = isSolving;
   });
-  cellTargetRows.querySelectorAll("input, button").forEach((element) => {
-    element.disabled = isSolving;
-  });
-  rowTargetRows.querySelectorAll("input, button").forEach((element) => {
+  targetFilterRows.querySelectorAll("select").forEach((element) => {
     element.disabled = isSolving;
   });
   if (isSolving) {
@@ -364,18 +306,7 @@ function setSolverStatus(title, text) {
 }
 
 function getTieBreakMode() {
-  if (preferCappedInput.checked) return "capped_cells";
-  if (preferGradientInput.checked) return "high_distribution";
   return "default";
-}
-
-function enforceExclusiveToggles(changed) {
-  if (changed === "capped" && preferCappedInput.checked) {
-    preferGradientInput.checked = false;
-  }
-  if (changed === "gradient" && preferGradientInput.checked) {
-    preferCappedInput.checked = false;
-  }
 }
 
 function placeTablet(name, row, col, rotation = 0) {
@@ -419,44 +350,6 @@ function addTargetRule() {
   renderTargetRules();
 }
 
-function updateCellTarget(id, field, value) {
-  const target = state.cellTargets.find((item) => item.id === id);
-  if (!target) return;
-  target[field] = value;
-}
-
-function removeCellTarget(id) {
-  state.cellTargets = state.cellTargets.filter((target) => target.id !== id);
-  if (!state.cellTargets.length) {
-    state.cellTargets = [createCellTarget()];
-  }
-  renderCellTargets();
-}
-
-function addCellTarget() {
-  state.cellTargets.push(createCellTarget());
-  renderCellTargets();
-}
-
-function updateRowTarget(id, field, value) {
-  const target = state.rowTargets.find((item) => item.id === id);
-  if (!target) return;
-  target[field] = value;
-}
-
-function removeRowTarget(id) {
-  state.rowTargets = state.rowTargets.filter((target) => target.id !== id);
-  if (!state.rowTargets.length) {
-    state.rowTargets = [createRowTarget()];
-  }
-  renderRowTargets();
-}
-
-function addRowTarget() {
-  state.rowTargets.push(createRowTarget());
-  renderRowTargets();
-}
-
 function renderTargetRules() {
   targetFilterRows.innerHTML = "";
   state.targetRules.forEach((rule) => {
@@ -485,6 +378,50 @@ function renderTargetRules() {
     countLabel.appendChild(countText);
     countLabel.appendChild(countInput);
 
+    const rowLabel = document.createElement("label");
+    const rowText = document.createElement("span");
+    rowText.textContent = "固定行";
+    const rowInput = document.createElement("input");
+    rowInput.type = "number";
+    rowInput.min = "1";
+    rowInput.placeholder = "不限";
+    rowInput.value = rule.row;
+    rowInput.addEventListener("change", (event) => updateTargetRule(rule.id, "row", event.target.value));
+    rowLabel.appendChild(rowText);
+    rowLabel.appendChild(rowInput);
+
+    const colLabel = document.createElement("label");
+    const colText = document.createElement("span");
+    colText.textContent = "固定列";
+    const colInput = document.createElement("input");
+    colInput.type = "number";
+    colInput.min = "1";
+    colInput.max = "6";
+    colInput.placeholder = "不限";
+    colInput.value = rule.col;
+    colInput.addEventListener("change", (event) => updateTargetRule(rule.id, "col", event.target.value));
+    colLabel.appendChild(colText);
+    colLabel.appendChild(colInput);
+
+    const areaLabel = document.createElement("label");
+    const areaText = document.createElement("span");
+    areaText.textContent = "范围";
+    const areaSelect = document.createElement("select");
+    [
+      ["any", "全部"],
+      ["inner", "内部"],
+      ["boundary", "边界"],
+    ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      areaSelect.appendChild(option);
+    });
+    areaSelect.value = rule.area || "any";
+    areaSelect.addEventListener("change", (event) => updateTargetRule(rule.id, "area", event.target.value));
+    areaLabel.appendChild(areaText);
+    areaLabel.appendChild(areaSelect);
+
     const removeBtn = document.createElement("button");
     removeBtn.className = "ghost compact";
     removeBtn.type = "button";
@@ -493,115 +430,11 @@ function renderTargetRules() {
 
     row.appendChild(scoreLabel);
     row.appendChild(countLabel);
-    row.appendChild(removeBtn);
-    targetFilterRows.appendChild(row);
-  });
-}
-
-function renderCellTargets() {
-  cellTargetRows.innerHTML = "";
-  state.cellTargets.forEach((target) => {
-    const row = document.createElement("div");
-    row.className = "target-filter-row target-filter-row--cell";
-
-    const rowLabel = document.createElement("label");
-    const rowText = document.createElement("span");
-    rowText.textContent = "行";
-    const rowInput = document.createElement("input");
-    rowInput.type = "number";
-    rowInput.min = "1";
-    rowInput.value = target.row;
-    rowInput.addEventListener("change", (event) => updateCellTarget(target.id, "row", event.target.value));
-    rowLabel.appendChild(rowText);
-    rowLabel.appendChild(rowInput);
-
-    const colLabel = document.createElement("label");
-    const colText = document.createElement("span");
-    colText.textContent = "列";
-    const colInput = document.createElement("input");
-    colInput.type = "number";
-    colInput.min = "1";
-    colInput.max = "6";
-    colInput.value = target.col;
-    colInput.addEventListener("change", (event) => updateCellTarget(target.id, "col", event.target.value));
-    colLabel.appendChild(colText);
-    colLabel.appendChild(colInput);
-
-    const scoreLabel = document.createElement("label");
-    const scoreText = document.createElement("span");
-    scoreText.textContent = "目标级数";
-    const scoreInput = document.createElement("input");
-    scoreInput.type = "number";
-    scoreInput.min = "1";
-    scoreInput.value = target.score;
-    scoreInput.addEventListener("change", (event) => updateCellTarget(target.id, "score", event.target.value));
-    scoreLabel.appendChild(scoreText);
-    scoreLabel.appendChild(scoreInput);
-
-    const removeBtn = document.createElement("button");
-    removeBtn.className = "ghost compact";
-    removeBtn.type = "button";
-    removeBtn.textContent = "删除";
-    removeBtn.addEventListener("click", () => removeCellTarget(target.id));
-
     row.appendChild(rowLabel);
     row.appendChild(colLabel);
-    row.appendChild(scoreLabel);
+    row.appendChild(areaLabel);
     row.appendChild(removeBtn);
-    cellTargetRows.appendChild(row);
-  });
-}
-
-function renderRowTargets() {
-  rowTargetRows.innerHTML = "";
-  state.rowTargets.forEach((target) => {
-    const row = document.createElement("div");
-    row.className = "target-filter-row target-filter-row--row";
-
-    const rowLabel = document.createElement("label");
-    const rowText = document.createElement("span");
-    rowText.textContent = "行";
-    const rowInput = document.createElement("input");
-    rowInput.type = "number";
-    rowInput.min = "1";
-    rowInput.value = target.row;
-    rowInput.addEventListener("change", (event) => updateRowTarget(target.id, "row", event.target.value));
-    rowLabel.appendChild(rowText);
-    rowLabel.appendChild(rowInput);
-
-    const scoreLabel = document.createElement("label");
-    const scoreText = document.createElement("span");
-    scoreText.textContent = "级数";
-    const scoreInput = document.createElement("input");
-    scoreInput.type = "number";
-    scoreInput.min = "1";
-    scoreInput.value = target.score;
-    scoreInput.addEventListener("change", (event) => updateRowTarget(target.id, "score", event.target.value));
-    scoreLabel.appendChild(scoreText);
-    scoreLabel.appendChild(scoreInput);
-
-    const countLabel = document.createElement("label");
-    const countText = document.createElement("span");
-    countText.textContent = "数量";
-    const countInput = document.createElement("input");
-    countInput.type = "number";
-    countInput.min = "0";
-    countInput.value = target.count;
-    countInput.addEventListener("change", (event) => updateRowTarget(target.id, "count", event.target.value));
-    countLabel.appendChild(countText);
-    countLabel.appendChild(countInput);
-
-    const removeBtn = document.createElement("button");
-    removeBtn.className = "ghost compact";
-    removeBtn.type = "button";
-    removeBtn.textContent = "删除";
-    removeBtn.addEventListener("click", () => removeRowTarget(target.id));
-
-    row.appendChild(rowLabel);
-    row.appendChild(scoreLabel);
-    row.appendChild(countLabel);
-    row.appendChild(removeBtn);
-    rowTargetRows.appendChild(row);
+    targetFilterRows.appendChild(row);
   });
 }
 
@@ -647,10 +480,6 @@ async function solveCurrentBoard() {
         solve_id: currentSolveId,
         target_filter_enabled: targetFilterEnabled.checked,
         target_rules: getTargetRulesPayload(),
-        cell_target_enabled: cellTargetEnabled.checked,
-        cell_targets: getCellTargetsPayload(),
-        row_target_enabled: rowTargetEnabled.checked,
-        row_targets: getRowTargetsPayload(),
       }),
     });
     const data = await response.json();
@@ -733,12 +562,6 @@ async function init() {
   maxCellInput.addEventListener("change", updateEvaluation);
   targetFilterEnabled.addEventListener("change", syncTargetFilterState);
   addTargetRuleBtn.addEventListener("click", addTargetRule);
-  cellTargetEnabled.addEventListener("change", syncTargetFilterState);
-  addCellTargetBtn.addEventListener("click", addCellTarget);
-  rowTargetEnabled.addEventListener("change", syncTargetFilterState);
-  addRowTargetBtn.addEventListener("click", addRowTarget);
-  preferCappedInput.addEventListener("change", () => enforceExclusiveToggles("capped"));
-  preferGradientInput.addEventListener("change", () => enforceExclusiveToggles("gradient"));
   zoomInBtn.addEventListener("click", () => {
     boardScale += 0.1;
     applyZoom();
@@ -749,8 +572,6 @@ async function init() {
   });
   renderTabletPool();
   renderTargetRules();
-  renderCellTargets();
-  renderRowTargets();
   normalizeBoardForSlotCount();
   syncExpandBagButton();
   syncTargetFilterState();

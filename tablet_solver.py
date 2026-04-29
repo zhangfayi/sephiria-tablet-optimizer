@@ -128,85 +128,40 @@ class Solution:
 
     def target_profile_signature(
         self,
-        target_rules: Sequence[Tuple[int, int]],
+        target_rules: Sequence[Tuple[int, int, Optional[int], Optional[int], str]],
         max_cell_score_limit: int,
     ) -> Tuple[int, int, int, int]:
-        histogram = self.capped_value_histogram(max_cell_score_limit)
+        occupied = {(p.row, p.col) for p in self.placements}
+        satisfied_rules = 0
         matched_weight = 0
         matched_cells = 0
         shortage_weight = 0
-        difference_weight = 0
-        for score, desired_count in target_rules:
+        for score, desired_count, target_row, target_col, area in target_rules:
             target_score = min(score, max_cell_score_limit)
-            actual_count = histogram.get(target_score, 0)
+            actual_count = 0
+            for row, col in valid_positions(self.slot_count):
+                if (row, col) in occupied:
+                    continue
+                if target_row is not None and row != target_row:
+                    continue
+                if target_col is not None and col != target_col:
+                    continue
+                inner = is_inner_cell(row, col, self.slot_count)
+                if area == "inner" and not inner:
+                    continue
+                if area == "boundary" and inner:
+                    continue
+                cell_value = min(max(self.cell_scores[row][col], 0), max_cell_score_limit)
+                if cell_value == target_score:
+                    actual_count += 1
             matched = min(actual_count, desired_count)
             shortage = max(desired_count - actual_count, 0)
-            difference = abs(actual_count - desired_count)
+            if actual_count >= desired_count:
+                satisfied_rules += 1
             matched_weight += matched * target_score
             matched_cells += matched
             shortage_weight += shortage * target_score
-            difference_weight += difference * target_score
-        return (matched_weight, matched_cells, -shortage_weight, -difference_weight)
-
-    def target_cell_signature(
-        self,
-        cell_targets: Sequence[Tuple[int, int, int]],
-        max_cell_score_limit: int,
-    ) -> Tuple[int, int, int, int]:
-        occupied = {(p.row, p.col) for p in self.placements}
-        matched_weight = 0
-        matched_cells = 0
-        shortage_weight = 0
-        difference_weight = 0
-        for row, col, desired_score in cell_targets:
-            target_score = min(desired_score, max_cell_score_limit)
-            if not is_valid_cell(row, col, self.slot_count) or (row, col) in occupied:
-                actual_score = 0
-            else:
-                actual_score = min(max(self.cell_scores[row][col], 0), max_cell_score_limit)
-            matched = min(actual_score, target_score)
-            shortage = max(target_score - actual_score, 0)
-            difference = abs(actual_score - target_score)
-            matched_weight += matched
-            if actual_score >= target_score:
-                matched_cells += 1
-            shortage_weight += shortage
-            difference_weight += difference
-        return (matched_weight, matched_cells, -shortage_weight, -difference_weight)
-
-    def target_row_signature(
-        self,
-        row_targets: Sequence[Tuple[int, int, int]],
-        max_cell_score_limit: int,
-    ) -> Tuple[int, int, int, int]:
-        occupied = {(p.row, p.col) for p in self.placements}
-        matched_weight = 0
-        matched_rows = 0
-        shortage_weight = 0
-        difference_weight = 0
-        for row, target_score, desired_count in row_targets:
-            score_cap = min(target_score, max_cell_score_limit)
-            if not (0 <= row < grid_height(self.slot_count)):
-                actual_count = 0
-            else:
-                actual_count = 0
-                for col in range(GRID_SIZE):
-                    if not is_valid_cell(row, col, self.slot_count):
-                        continue
-                    if (row, col) in occupied:
-                        continue
-                    cell_value = min(max(self.cell_scores[row][col], 0), max_cell_score_limit)
-                    if cell_value == score_cap:
-                        actual_count += 1
-            matched = min(actual_count, desired_count)
-            shortage = max(desired_count - actual_count, 0)
-            difference = abs(actual_count - desired_count)
-            matched_weight += matched * score_cap
-            if actual_count >= desired_count:
-                matched_rows += 1
-            shortage_weight += shortage * score_cap
-            difference_weight += difference * score_cap
-        return (matched_weight, matched_rows, -shortage_weight, -difference_weight)
+        return (satisfied_rules, matched_weight, matched_cells, -shortage_weight)
 
 
 def ensure_not_cancelled(cancel_event: Optional[Event]) -> None:
@@ -230,6 +185,16 @@ def grid_height(slot_count: int) -> int:
 
 def is_valid_cell(row: int, col: int, slot_count: int) -> bool:
     return 0 <= col < GRID_SIZE and 0 <= row < grid_height(slot_count) and (row * GRID_SIZE + col) < slot_count
+
+
+def is_inner_cell(row: int, col: int, slot_count: int) -> bool:
+    return (
+        is_valid_cell(row, col, slot_count)
+        and is_valid_cell(row - 1, col, slot_count)
+        and is_valid_cell(row + 1, col, slot_count)
+        and is_valid_cell(row, col - 1, slot_count)
+        and is_valid_cell(row, col + 1, slot_count)
+    )
 
 
 def valid_positions(slot_count: int) -> List[Tuple[int, int]]:
@@ -411,66 +376,24 @@ def better_solution(
     current: Optional[Solution],
     tie_break_mode: str = "default",
     max_cell_score_limit: int = DEFAULT_MAX_CELL_SCORE,
-    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    target_rules: Optional[Sequence[Tuple[int, int, Optional[int], Optional[int], str]]] = None,
     cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
     row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
 ) -> bool:
     if current is None:
         return True
-    if cell_targets:
-        return (
-            candidate.score,
-            candidate.target_cell_signature(cell_targets, max_cell_score_limit),
-            candidate.target_row_signature(row_targets, max_cell_score_limit) if row_targets else (),
-            candidate.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
-            candidate.max_cell_score,
-            -candidate.covered_bonus,
-            candidate.raw_score,
-            candidate.positive_score,
-            candidate.unlock_count,
-        ) > (
-            current.score,
-            current.target_cell_signature(cell_targets, max_cell_score_limit),
-            current.target_row_signature(row_targets, max_cell_score_limit) if row_targets else (),
-            current.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
-            current.max_cell_score,
-            -current.covered_bonus,
-            current.raw_score,
-            current.positive_score,
-            current.unlock_count,
-        )
-    if row_targets:
-        return (
-            candidate.score,
-            candidate.target_row_signature(row_targets, max_cell_score_limit),
-            candidate.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
-            candidate.max_cell_score,
-            -candidate.covered_bonus,
-            candidate.raw_score,
-            candidate.positive_score,
-            candidate.unlock_count,
-        ) > (
-            current.score,
-            current.target_row_signature(row_targets, max_cell_score_limit),
-            current.target_profile_signature(target_rules, max_cell_score_limit) if target_rules else (),
-            current.max_cell_score,
-            -current.covered_bonus,
-            current.raw_score,
-            current.positive_score,
-            current.unlock_count,
-        )
     if target_rules:
         return (
-            candidate.score,
             candidate.target_profile_signature(target_rules, max_cell_score_limit),
+            candidate.score,
             candidate.max_cell_score,
             -candidate.covered_bonus,
             candidate.raw_score,
             candidate.positive_score,
             candidate.unlock_count,
         ) > (
-            current.score,
             current.target_profile_signature(target_rules, max_cell_score_limit),
+            current.score,
             current.max_cell_score,
             -current.covered_bonus,
             current.raw_score,
@@ -595,7 +518,7 @@ def greedy_initial_solution(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
-    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    target_rules: Optional[Sequence[Tuple[int, int, Optional[int], Optional[int], str]]] = None,
     deadline: Optional[float] = None,
     cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
     row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
@@ -656,7 +579,7 @@ def improve_solution(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
-    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    target_rules: Optional[Sequence[Tuple[int, int, Optional[int], Optional[int], str]]] = None,
     deadline: Optional[float] = None,
     cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
     row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
@@ -753,7 +676,7 @@ def exact_search(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
-    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    target_rules: Optional[Sequence[Tuple[int, int, Optional[int], Optional[int], str]]] = None,
     deadline: Optional[float] = None,
     cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
     row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
@@ -835,7 +758,7 @@ def solve_tablets(
     tie_break_mode: str = "default",
     slot_count: int = BASE_SLOT_COUNT,
     cancel_event: Optional[Event] = None,
-    target_rules: Optional[Sequence[Tuple[int, int]]] = None,
+    target_rules: Optional[Sequence[Tuple[int, int, Optional[int], Optional[int], str]]] = None,
     max_total_seconds: float = DEFAULT_MAX_SOLVE_SECONDS,
     cell_targets: Optional[Sequence[Tuple[int, int, int]]] = None,
     row_targets: Optional[Sequence[Tuple[int, int, int]]] = None,

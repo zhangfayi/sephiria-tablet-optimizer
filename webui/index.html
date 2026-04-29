@@ -43,16 +43,6 @@
               <input id="maxCellInput" type="number" min="1" value="5" />
             </label>
           </div>
-          <div class="control-group">
-            <label class="toggle-input">
-              <input id="preferCappedInput" type="checkbox" />
-              <span>高分优先</span>
-            </label>
-            <label class="toggle-input">
-              <input id="preferGradientInput" type="checkbox" />
-              <span>梯度优先</span>
-            </label>
-          </div>
           <div class="control-group control-group--actions">
             <button id="solveBtn" class="primary">自动求解</button>
             <button id="stopBtn" class="ghost ghost-danger" type="button" disabled>停止求解</button>
@@ -110,38 +100,6 @@
                 <div id="targetFilterRows" class="target-filter-rows"></div>
                 <div class="target-filter-actions">
                   <button id="addTargetRuleBtn" class="ghost compact" type="button">添加条件</button>
-                </div>
-              </div>
-
-              <div class="panel-header panel-header--sub">
-                <div>
-                  <h3>指定格子增幅</h3>
-                </div>
-                <label class="toggle-input">
-                  <input id="cellTargetEnabled" type="checkbox" />
-                  <span>启用格子目标</span>
-                </label>
-              </div>
-              <div id="cellTargetPanel" class="target-filter-panel is-disabled">
-                <div id="cellTargetRows" class="target-filter-rows"></div>
-                <div class="target-filter-actions">
-                  <button id="addCellTargetBtn" class="ghost compact" type="button">添加格子</button>
-                </div>
-              </div>
-
-              <div class="panel-header panel-header--sub">
-                <div>
-                  <h3>指定行增幅</h3>
-                </div>
-                <label class="toggle-input">
-                  <input id="rowTargetEnabled" type="checkbox" />
-                  <span>启用行目标</span>
-                </label>
-              </div>
-              <div id="rowTargetPanel" class="target-filter-panel is-disabled">
-                <div id="rowTargetRows" class="target-filter-rows"></div>
-                <div class="target-filter-actions">
-                  <button id="addRowTargetBtn" class="ghost compact" type="button">添加行条件</button>
                 </div>
               </div>
             </div>

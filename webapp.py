@@ -92,37 +92,22 @@ class AppHandler(SimpleHTTPRequestHandler):
             counts = {str(k): int(v) for k, v in data.get("counts", {}).items()}
             solve_id = str(data.get("solve_id", "")).strip()
             target_rules = []
-            cell_targets = []
-            row_targets = []
             if data.get("target_filter_enabled"):
                 for item in data.get("target_rules", []):
                     try:
                         score = int(item.get("score", 0))
                         count = int(item.get("count", 0))
+                        raw_row = item.get("row")
+                        row = None if raw_row is None else int(raw_row)
+                        raw_col = item.get("col")
+                        col = None if raw_col is None else int(raw_col)
                     except (TypeError, ValueError, AttributeError):
                         continue
-                    if score > 0 and count >= 0:
-                        target_rules.append((score, count))
-            if data.get("cell_target_enabled"):
-                for item in data.get("cell_targets", []):
-                    try:
-                        row = int(item.get("row", -1))
-                        col = int(item.get("col", -1))
-                        score = int(item.get("score", 0))
-                    except (TypeError, ValueError, AttributeError):
-                        continue
-                    if row >= 0 and col >= 0 and score > 0:
-                        cell_targets.append((row, col, score))
-            if data.get("row_target_enabled"):
-                for item in data.get("row_targets", []):
-                    try:
-                        row = int(item.get("row", -1))
-                        score = int(item.get("score", 0))
-                        count = int(item.get("count", 0))
-                    except (TypeError, ValueError, AttributeError):
-                        continue
-                    if row >= 0 and score > 0 and count >= 0:
-                        row_targets.append((row, score, count))
+                    area = str(item.get("area", "any"))
+                    if area not in {"any", "inner", "boundary"}:
+                        area = "any"
+                    if score > 0 and count >= 0 and (row is None or row >= 0) and (col is None or col >= 0):
+                        target_rules.append((score, count, row, col, area))
             cancel_event = register_solve(solve_id) if solve_id else Event()
             try:
                 solution = solve_tablets(
@@ -130,14 +115,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                     seed=int(data.get("seed", 42)),
                     restarts=int(data.get("restarts", 24)),
                     local_search_seconds=float(data.get("seconds", 0.15)),
-                    max_cell_score_limit=int(data.get("max_cell", 7)),
+                    max_cell_score_limit=int(data.get("max_cell", 5)),
                     tie_break_mode=str(data.get("tie_break", "default")),
                     slot_count=int(data.get("slot_count", 30)),
                     cancel_event=cancel_event,
                     target_rules=target_rules or None,
                     max_total_seconds=180.0,
-                    cell_targets=cell_targets or None,
-                    row_targets=row_targets or None,
                 )
             except SolveCancelled:
                 self.send_json({"cancelled": True, "solve_id": solve_id})
@@ -155,7 +138,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             placements = placements_from_payload(data.get("placements", []))
             solution = evaluate(
                 placements,
-                max_cell_score_limit=int(data.get("max_cell", 7)),
+                max_cell_score_limit=int(data.get("max_cell", 5)),
                 slot_count=int(data.get("slot_count", 30)),
             )
             self.send_json(solution_to_dict(solution))
