@@ -18,11 +18,11 @@
 
 ## 数据来源
 
-- 中文名单：`/Users/zfy/leetcode/sephiria/新版本石板中文名称.txt`
-- 差异修正：`/Users/zfy/leetcode/sephiria/略有差异的石板.txt`
-- 原始代码定义：`/Users/zfy/leetcode/sephiria/sephiria-inventorier-main/data.py`
-- 原始偏移逻辑：`/Users/zfy/leetcode/sephiria/sephiria-inventorier-main/logic_utils.py`
-- 原始石板图片：`/Users/zfy/leetcode/sephiria/sephiria-inventorier-main/tablets_images`
+- 中文名单：`./新版本石板中文名称.txt`
+- 差异修正：`./略有差异的石板.txt`
+- 原始代码定义：`./sephiria-inventorier-main/data.py`
+- 原始偏移逻辑：`./sephiria-inventorier-main/logic_utils.py`
+- 原始石板图片：`./sephiria-inventorier-main/tablets_images`
 
 ## 已确认规则
 
@@ -49,7 +49,7 @@
 - 读取原始 `data.py`、`logic_utils.py`、`solver.py`
 - 整理出石板韩文列表、图形示意和特殊效果规则
 - 新建文档：
-  - `/Users/zfy/leetcode/sephiria/石板中韩对照图示.md`
+  - `./石板中韩对照图示.md`
 - 文档中加入：
   - 中韩名称对照
   - 图形示意
@@ -58,13 +58,13 @@
 
 ### 2026-04-02 中文名称映射整理
 
-- 读取 `/Users/zfy/leetcode/sephiria/新版本石板中文名称.txt`
+- 读取 `./新版本石板中文名称.txt`
 - 按中文语义对照韩文石板名
 - 形成当前使用的中文命名体系
 
 ### 2026-04-02 差异修正
 
-用户在 `/Users/zfy/leetcode/sephiria/略有差异的石板.txt` 中指出了 4 个图形差异。
+用户在 `./略有差异的石板.txt` 中指出了 4 个图形差异。
 
 已确认并修正：
 - `到来 / 도래`
@@ -77,8 +77,8 @@
 - 最终已按用户最新确认修正
 
 受影响文件：
-- `/Users/zfy/leetcode/sephiria/sephiria-inventorier-main/data.py`
-- `/Users/zfy/leetcode/sephiria/石板中韩对照图示.md`
+- `./sephiria-inventorier-main/data.py`
+- `./石板中韩对照图示.md`
 
 备注：
 - 这些修正已经同步到当前项目的新数据整理中
@@ -87,7 +87,7 @@
 ### 2026-04-02 新建独立石板目录模块
 
 新建文件：
-- `/Users/zfy/leetcode/sephiria/tablet_catalog.py`
+- `./tablet_catalog.py`
 
 作用：
 - 用中文名定义全部石板
@@ -106,7 +106,7 @@
 ### 2026-04-02 中文图片资源独立化
 
 新增目录：
-- `/Users/zfy/leetcode/sephiria/tablets_images_cn`
+- `./tablets_images_cn`
 
 处理方式：
 - 从原始目录复制石板图片
@@ -147,7 +147,7 @@
 ### 2026-04-02 独立求解器第一版
 
 新建文件：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
 
 当前实现：
 - 目标固定为 `6x6`
@@ -176,8 +176,8 @@
 - `遮阳` 只能放在第一行
 
 实现方式：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_catalog.py` 中使用当前项目自己的约束名
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中增加 `placement_allowed()` 统一校验
+- 在 `./tablet_catalog.py` 中使用当前项目自己的约束名
+- 在 `./tablet_solver.py` 中增加 `placement_allowed()` 统一校验
 - 贪心、局部搜索、精确搜索都统一遵守这些放置限制
 
 备注：
@@ -186,7 +186,7 @@
 
 ### 2026-04-02 求解器语法修复
 
-用户指出 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 存在语法问题。
+用户指出 `./tablet_solver.py` 存在语法问题。
 
 已修复：
 - `improve_solution()` 中循环体的缩进错误
@@ -199,10 +199,10 @@
 ### 2026-04-02 可视化前端第一版
 
 新增文件：
-- `/Users/zfy/leetcode/sephiria/webapp.py`
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webapp.py`
+- `./webui/index.html`
+- `./webui/style.css`
+- `./webui/app.js`
 
 目标：
 - 提供一个独立于游戏源码的可视化石板工作台
@@ -235,7 +235,7 @@
 原因：
 - 图片文件名使用中文
 - 浏览器请求静态资源时会进行 URL 编码
-- `/Users/zfy/leetcode/sephiria/webapp.py` 在映射 `/images/...` 路径时没有先做 URL 解码，导致服务端找不到真实文件
+- `./webapp.py` 在映射 `/images/...` 路径时没有先做 URL 解码，导致服务端找不到真实文件
 
 修复：
 - 在 `translate_path()` 中对请求路径增加 `unquote()` 解码
@@ -255,9 +255,9 @@
 - 容器允许滚动，避免放大后内容被裁切
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/index.html`
+- `./webui/style.css`
+- `./webui/app.js`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -277,7 +277,7 @@
 - 关键点是：尽量先满足所有筛选条件，满足后多出来的增幅可以自由分布
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - `target_profile_signature()` 从“精确匹配差值”改为“至少满足”
   - 不再因为实际数量超过目标数量而扣分
   - 新增按规则满足数量 `satisfied_rules` 作为目标完成度指标
@@ -306,7 +306,7 @@
 - 用户确认“指定某个格子的增幅分数”仍然需要，但不希望恢复成独立面板
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 在目标筛选条件中新增“固定列”
   - 每条规则现在包含：
     - 分数
@@ -315,9 +315,9 @@
     - 固定列（可空）
     - 范围：全部 / 内部 / 边界
   - 发送到后端时，固定行和固定列都转成 0-based 坐标
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 解析目标规则时新增 `col`
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - 目标筛选比较时支持按固定列过滤
   - 若同时填写固定行和固定列，就等价于指定某个具体格子的目标增幅
 
@@ -350,25 +350,25 @@
   - 可选择是否只统计边界
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 删除顶部“高分优先 / 梯度优先”开关
   - 删除右侧“指定格子增幅”面板
   - 删除右侧“指定行增幅”面板
   - 保留单一“目标增幅筛选”面板
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 删除前端中高分优先、梯度优先、格子目标、行目标相关状态与请求字段
   - 每条目标筛选条件扩展为：
     - 分数
     - 格子数
     - 固定行（可空，空表示不限行）
     - 范围：全部 / 内部 / 边界
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `./webui/style.css`
   - 筛选条件行改为两列布局，避免右侧窄面板过度拥挤
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 只解析统一的 `target_rules`
   - 每条规则支持 `row` 和 `area`
   - 后端默认单格上限兜底也同步为 `5`
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - 新增真实背包形状下的内部格判断
   - 内部定义：该格上下左右四个方向都有有效格
   - 边界定义：非内部格
@@ -400,13 +400,13 @@
 - 新增一个可以选择“某一行有几个几级增幅”的目标选项
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 新增“指定行增幅”面板
   - 新增启用开关
   - 新增“添加行条件”按钮
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `./webui/style.css`
   - 新增行目标表单布局样式
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 新增行目标状态
   - 每条规则包含：
     - 行
@@ -414,9 +414,9 @@
     - 数量
   - 支持多条增删改
   - 自动求解时将 `row_target_enabled` 与 `row_targets` 提交给后端
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 新增接收并解析行目标规则
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - 新增行目标比较签名
   - 统计指定行中“恰好等于某级数”的非石板格数量
   - 在同分方案中优先满足这些行目标
@@ -447,13 +447,13 @@
 - 需要支持同时指定多个格子
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 在右侧面板新增“指定格子增幅”区域
   - 新增启用开关
   - 新增“添加格子”按钮
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `./webui/style.css`
   - 新增专门用于格子目标行的四列表单布局
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 新增格子目标状态
   - 每条规则包含：
     - 行
@@ -462,11 +462,11 @@
   - 支持多条增删改
   - 发送到后端时转成 0-based 坐标
   - 求解过程中也会一并禁用这些输入项
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 新增接收：
     - `cell_target_enabled`
     - `cell_targets`
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - 新增针对指定格子的比较签名
   - 当格子目标开启时：
     - 自动求解会在同分方案中优先满足这些指定坐标的目标级数
@@ -493,17 +493,17 @@
 - 超过 `3` 分钟后直接放弃本次求解
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - 新增 `DEFAULT_MAX_SOLVE_SECONDS = 180.0`
   - 新增 `SolveTimeout` 异常
   - 在精确搜索、贪心初始化、局部搜索、重启循环中统一检查总 deadline
   - 超过总时限时直接中断求解
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 固定以 `180` 秒作为单次求解总上限
   - 超时后返回：
     - `timeout: true`
     - 对应说明文字
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 前端识别超时响应
   - 显示“求解超时”状态文案
   - 避免被 `finally` 中的默认“求解中”文案覆盖
@@ -523,13 +523,13 @@
 - 页面默认值和文案需要尽量贴合当前常用玩法，避免一打开就显得过满或过重
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 单格上限输入默认值从 `7` 改为 `5`
   - 删除“设置你想要的各分数格子数量，自动求解会在同分方案里优先靠拢”这句说明
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `./webui/style.css`
   - 调整目标增幅筛选面板头部布局
   - 让“启用筛选”开关保留更舒服的留白位置
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 单格上限兜底默认值从 `7` 改为 `5`
   - 目标增幅筛选默认示例收缩为 `3` 条：
     - `5 -> 2`
@@ -566,23 +566,23 @@
   - 删除条件
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 将右侧两个信息面板替换为“目标增幅筛选”面板
   - 新增启用开关
   - 新增“添加条件”按钮
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `./webui/style.css`
   - 新增筛选器行布局和面板样式
   - 关闭筛选时面板以弱化样式显示
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 新增前端筛选规则状态
   - 默认预填一组 `7/6/5/4/3/2/1` 示例条件
   - 支持添加、删除、修改规则
   - 自动求解时把筛选条件提交给后端
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 新增接收：
     - `target_filter_enabled`
     - `target_rules`
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - 新增目标分布比较签名
   - 当筛选开启且存在规则时：
     - 优先比较当前方案与目标分布的匹配程度
@@ -613,11 +613,11 @@
 - 下限 `18`，上限 `48`
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 将“扩增背包 +2”按钮改为“背包格数”数字输入框
   - 默认值设为 `30`
   - 输入范围设为 `18-48`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 删除原先基于固定序列的扩增切换逻辑
   - 新增 `clampSlotCount()`，对输入值统一做边界钳制
   - 背包格数修改后会同步：
@@ -648,20 +648,20 @@
 - 而是 `5x6 = 30`
 
 本次调整：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
   - `BASE_SLOT_COUNT` 从 `36` 改为 `30`
   - `EXPANDED_SLOT_COUNT` 从 `38` 改为 `32`
   - CLI 描述改为“5x6 起始背包独立求解器”
   - 超量报错文案改为更通用，不再写死 `6x6`
-- `/Users/zfy/leetcode/sephiria/webapp.py`
+- `./webapp.py`
   - `/api/solve` 和 `/api/evaluate` 默认 `slot_count` 从 `36` 改为 `30`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/app.js`
   - 前端初始 `slotCount` 改为 `30`
   - 初始棋盘行数改为 `5`
   - 扩增序列改为：`30 -> 32 -> 34 -> 36 -> 30`
   - 扩增按钮激活条件改为“大于 30”
   - 棋盘标题会随当前格数同步更新
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
+- `./webui/index.html`
   - 页面文案从“6x6 背包”改为“5x6 起始背包”
 
 当前口径：
@@ -685,7 +685,7 @@
 - 而是“高分段整体更多”，例如上限为 7 时，更关注 3-6 分格子占比和总量
 
 本次调整：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中：
+- 在 `./tablet_solver.py` 中：
   - 将原先偏向“满上限格数量”的签名逻辑，改为“高分段签名”
   - 当前高分段定义为：`3` 分到单格上限之间的所有正分格
   - 比较顺序为：
@@ -714,7 +714,7 @@
 - 用户反馈“梯度优先”打开后，多次测试看起来几乎没有变化
 
 问题定位：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中的 `gradient_histogram_signature()` 曾被错误地写到 `Solution` 类外面
+- `./tablet_solver.py` 中的 `gradient_histogram_signature()` 曾被错误地写到 `Solution` 类外面
 - 同时 `high_distribution` 的比较顺序里，`max_cell_score` 排在过于靠前的位置
 - 这会导致很多同分方案先被“峰值更高”分出胜负，后面的梯度分布比较很难真正生效
 
@@ -750,19 +750,19 @@
 - 目的不是只让前端按钮恢复，而是尽量中断后端的实际搜索，避免服务器长时间占用 CPU
 
 本次调整：
-- 在 `/Users/zfy/leetcode/sephiria/webui/index.html` 中新增：
+- 在 `./webui/index.html` 中新增：
   - `停止求解` 按钮
   - 可切换的求解状态标题和说明文案
-- 在 `/Users/zfy/leetcode/sephiria/webui/app.js` 中新增：
+- 在 `./webui/app.js` 中新增：
   - 当前求解请求的 `AbortController`
   - 当前求解的 `solve_id`
   - 点击停止后，先请求 `/api/cancel`，再中断当前前端请求
   - 求解状态文案支持从“求解中”切换为“正在停止”
-- 在 `/Users/zfy/leetcode/sephiria/webapp.py` 中新增：
+- 在 `./webapp.py` 中新增：
   - 全局求解取消事件表
   - `/api/cancel` 接口
   - `/api/solve` 可按 `solve_id` 注册并清理取消事件
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增：
+- 在 `./tablet_solver.py` 中新增：
   - `SolveCancelled` 异常
   - `ensure_not_cancelled()` 协作式取消检查
   - 在精确搜索、贪心初始化、局部搜索和重启循环中定期检查取消标记
@@ -782,7 +782,7 @@
 - 在总分一样的前提下，优先选择“单格子增幅更高”的方案
 
 本次调整：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增 `max_cell_score`
+- 在 `./tablet_solver.py` 中新增 `max_cell_score`
 - 方案比较顺序更新为：
   - 更高的 `score`
   - 更高的 `max_cell_score`
@@ -800,7 +800,7 @@
 - 单个格子的最高增幅限制为 `7`
 
 本次调整：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增 `MAX_CELL_SCORE = 7`
+- 在 `./tablet_solver.py` 中新增 `MAX_CELL_SCORE = 7`
 - 评分时每个格子的最终可用分数按 `min(cell_score, 7)` 处理
 - `score`、`positive_score`、`raw_score`、`covered_bonus`、`max_cell_score` 都统一基于封顶后的格子分数计算
 
@@ -821,11 +821,11 @@
 - CLI 也新增 `--max-cell` 参数
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
-- `/Users/zfy/leetcode/sephiria/webapp.py`
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./tablet_solver.py`
+- `./webapp.py`
+- `./webui/index.html`
+- `./webui/style.css`
+- `./webui/app.js`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -841,9 +841,9 @@
 - 求解完成后自动恢复
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/index.html`
+- `./webui/style.css`
+- `./webui/app.js`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -881,8 +881,8 @@
   - 0 为淡色
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./webui/style.css`
+- `./webui/app.js`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -907,11 +907,11 @@
   - 优先整体更厚的高分分布
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
-- `/Users/zfy/leetcode/sephiria/webapp.py`
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./tablet_solver.py`
+- `./webapp.py`
+- `./webui/index.html`
+- `./webui/style.css`
+- `./webui/app.js`
 
 备注：
 - 默认关闭，不影响原有求解偏好
@@ -938,7 +938,7 @@
   - 这样它才符合“也会出现多个 6、5、4、3”的语义
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
+- `./tablet_solver.py`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -956,8 +956,8 @@
 - 保持移动端下的自适应换行
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
+- `./webui/index.html`
+- `./webui/style.css`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -994,11 +994,11 @@
   - 自身所在格仍然不会吃到自己的效果
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
-- `/Users/zfy/leetcode/sephiria/webapp.py`
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/style.css`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./tablet_solver.py`
+- `./webapp.py`
+- `./webui/index.html`
+- `./webui/style.css`
+- `./webui/app.js`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -1025,8 +1025,8 @@
 - 这次主要修正的是前端交互和显示逻辑
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
-- `/Users/zfy/leetcode/sephiria/PROJECT_LOG.md`
+- `./webui/app.js`
+- `./PROJECT_LOG.md`
 
 备注：
 - 本次只改文件，不自动运行代码
@@ -1044,7 +1044,7 @@
   - 第六行中那些下方没有格子的右侧部分，也同样算最后一行
 
 本次修复：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 的 `placement_allowed()` 中
+- 在 `./tablet_solver.py` 的 `placement_allowed()` 中
   将 `last_row` 从“最后一层整行”改为“该列下方已经没有有效格”
 
 结果：
@@ -1060,7 +1060,7 @@
 - 石板占用格如果本来是负数，前端左上角有时显示成 `0`
 
 原因：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中 `evaluate()` 在累积 `cell_scores` 时，
+- `./tablet_solver.py` 中 `evaluate()` 在累积 `cell_scores` 时，
   会直接跳过被石板占用的格子
 - 这导致前端拿到的并不是“原始格子效果”，而是“已经排除了占用格后的效果”
 
@@ -1100,7 +1100,7 @@ review 结果：
   - `勇气`
 
 本次修复：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中统一处理：
+- 在 `./tablet_solver.py` 中统一处理：
   - 范围效果命中自身格时直接跳过
   - 因此石板自身所在格不会吃到自己的整行/整列/斜线/边界效果
   - 但仍然可以被其他石板增幅
@@ -1110,19 +1110,19 @@ review 结果：
 - 因为棋盘内部已经直接显示每格增幅
 
 涉及文件：
-- `/Users/zfy/leetcode/sephiria/tablet_solver.py`
-- `/Users/zfy/leetcode/sephiria/webui/index.html`
-- `/Users/zfy/leetcode/sephiria/webui/app.js`
+- `./tablet_solver.py`
+- `./webui/index.html`
+- `./webui/app.js`
 
 备注：
 - 本次只改文件，不自动运行代码
 
 ### 2026-04-02 服务端部署参数化
 
-用户计划将项目迁移到服务器 `/home/admin`。
+用户计划将项目迁移到服务器上的项目目录。
 
 本次调整：
-- 将 `/Users/zfy/leetcode/sephiria/webapp.py` 默认监听地址从 `127.0.0.1` 改为 `0.0.0.0`
+- 将 `./webapp.py` 默认监听地址从 `127.0.0.1` 改为 `0.0.0.0`
 - 新增命令行参数：
   - `--host`
   - `--port`
@@ -1143,7 +1143,7 @@ review 结果：
 用户在服务器环境部署时，希望补一份 `requirements.txt`。
 
 本次调整：
-- 新增 `/Users/zfy/leetcode/sephiria/requirements.txt`
+- 新增 `./requirements.txt`
 
 当前结论：
 - 项目目前没有第三方 pip 依赖
@@ -1163,7 +1163,7 @@ review 结果：
 - 这种被覆盖掉的增幅也需要被明确考虑
 
 本次调整：
-- 在 `/Users/zfy/leetcode/sephiria/tablet_solver.py` 中新增：
+- 在 `./tablet_solver.py` 中新增：
   - `raw_score`：所有格子的原始总增幅
   - `covered_bonus`：被石板占用而无法利用的正向增幅
 - 求解器比较方案时改为优先：
